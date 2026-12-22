@@ -32,6 +32,7 @@
     .section-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; font-size: 12px; font-weight: 700; color: #475569; letter-spacing: 0.4px; }
     .field { margin-bottom: 12px; }
     label { display: block; font-size: 12px; font-weight: 600; color: #334155; margin-bottom: 4px; }
+    .badge { font-size: 10px; font-weight: 600; background: #e0f2fe; color: #0369a1; padding: 2px 6px; border-radius: 10px; margin-left: 6px; }
     .input-row { display: flex; gap: 6px; }
     input[type="text"], textarea { width: 100%; padding: 8px 10px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 13px; color: #0f172a; }
     input[type="text"]:focus, textarea:focus { outline: none; border-color: #005b96; }
@@ -46,8 +47,8 @@
     .toolbar-group { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; font-size: 13px; font-weight: 600; }
     .canvas-box { position: relative; box-shadow: 0 4px 18px rgba(0,0,0,0.12); background: #fff; display: inline-block; }
     canvas { display: block; }
-    .overlay-group { position: absolute; pointer-events: none; }
-    .overlay-line { white-space: pre; line-height: 1.2; color: #000; font-family: Helvetica, Arial, sans-serif; }
+    .overlay-group { position: absolute; pointer-events: none; background: transparent; }
+    .overlay-line { white-space: pre; line-height: 1.2; color: #000; font-family: Helvetica, Arial, sans-serif; background: transparent; }
     .adjust-mode .overlay-group {
       pointer-events: auto;
       cursor: move;
@@ -145,7 +146,7 @@
         </div>
 
         <div class="field">
-          <label>Company Type</label>
+          <label>Company Type <span class="badge">Also sets Activities</span></label>
           <input type="text" id="companyType" placeholder="e.g. Professional services" oninput="updatePreview()" />
         </div>
 
@@ -207,15 +208,24 @@
     const TEMPLATE_URL = '/templates/Document%20editor.pdf';
     const STORAGE_KEY = 'pdf_editor_field_positions_v1';
 
+    // activities automatically pulls its value from companyType (source: 'companyType')
     const DEFAULT_FIELDS = {
-      licenseNo:   { label: 'License No', page: 1, x: 250, y: 650, size: 11, whiteBg: true },
-      companyName: { label: 'Company Name', page: 1, x: 250, y: 605, size: 11, whiteBg: true },
-      companyType: { label: 'Company Type', page: 1, x: 250, y: 560, size: 11, whiteBg: true },
-      taxNo:       { label: 'Tax Reg No', page: 1, x: 250, y: 515, size: 11, whiteBg: true },
-      address:     { label: 'Address', page: 1, x: 250, y: 470, size: 10, lineHeight: 13, whiteBg: true },
-      managerName: { label: 'Manager Name', page: 1, x: 250, y: 390, size: 11, whiteBg: true },
-      phone:       { label: 'Phone', page: 1, x: 250, y: 345, size: 11, whiteBg: true }
+      licenseNo:   { label: 'License No', page: 1, x: 250, y: 650, size: 11, whiteBg: false },
+      companyName: { label: 'Company Name', page: 1, x: 250, y: 605, size: 11, whiteBg: false },
+      companyType: { label: 'Company Type', page: 1, x: 250, y: 560, size: 11, whiteBg: false },
+      taxNo:       { label: 'Tax Reg No', page: 1, x: 250, y: 515, size: 11, whiteBg: false },
+      address:     { label: 'Address', page: 1, x: 250, y: 470, size: 10, lineHeight: 13, whiteBg: false },
+      managerName: { label: 'Manager Name', page: 1, x: 250, y: 390, size: 11, whiteBg: false },
+      activities:  { label: 'Activities', source: 'companyType', page: 1, x: 250, y: 345, size: 10, lineHeight: 13, whiteBg: false },
+      phone:       { label: 'Phone', page: 1, x: 250, y: 295, size: 11, whiteBg: false }
     };
+
+    function getFieldValue(id) {
+      const cfg = FIELDS[id];
+      const sourceId = cfg && cfg.source ? cfg.source : id;
+      const el = document.getElementById(sourceId);
+      return el ? el.value : '';
+    }
 
     function loadSavedFields() {
       const copy = JSON.parse(JSON.stringify(DEFAULT_FIELDS));
@@ -343,6 +353,7 @@
         const f = FIELDS[k];
         clean[k] = { page: f.page, x: Math.round(f.x), y: Math.round(f.y), size: f.size, whiteBg: f.whiteBg };
         if (f.lineHeight) clean[k].lineHeight = f.lineHeight;
+        if (f.source) clean[k].source = f.source;
       });
       const text = 'const FIELDS = ' + JSON.stringify(clean, null, 2) + ';';
       navigator.clipboard.writeText(text).then(() => {
@@ -411,7 +422,7 @@
         const cfg = FIELDS[id];
         if (cfg.page !== currentPage) return;
 
-        let val = document.getElementById(id).value;
+        let val = getFieldValue(id);
         if (!val) {
           if (!adjustMode) return;
           val = `[${cfg.label}]`;
@@ -483,7 +494,7 @@
 
       Object.keys(FIELDS).forEach(id => {
         const cfg = FIELDS[id];
-        const val = document.getElementById(id).value;
+        const val = getFieldValue(id);
         if (!val) return;
         const page = pages[cfg.page - 1];
         if (!page) return;
