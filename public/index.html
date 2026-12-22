@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Business License PDF Editor — Plans</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    body { background: #f3f6fa; color: #0f172a; min-height: 100vh; }
+    header { background: #fff; border-bottom: 1px solid #e2e8f0; padding: 14px 28px; display: flex; justify-content: space-between; align-items: center; }
+    .brand h1 { font-size: 18px; color: #005b96; }
+    .brand p { font-size: 12px; color: #64748b; }
+    .nav-actions { display: flex; gap: 10px; align-items: center; }
+    .btn-outline { background: #fff; border: 1px solid #cbd5e1; color: #334155; padding: 7px 14px; border-radius: 6px; cursor: pointer; text-decoration: none; font-size: 13px; }
+    .btn-primary { background: #005b96; color: #fff; border: none; padding: 11px 16px; border-radius: 8px; cursor: pointer; font-weight: 600; width: 100%; font-size: 14px; }
+    .btn-primary:hover { background: #004675; }
+    .container { max-width: 1040px; margin: 32px auto; padding: 0 20px; }
+    .status-banner { padding: 12px 18px; border-radius: 8px; margin-bottom: 24px; font-size: 14px; text-align: center; }
+    .status-none { background: #fef2f2; border: 1px solid #fecaca; color: #b91c1c; }
+    .status-pending { background: #fffbeb; border: 1px solid #fde68a; color: #b45309; }
+    .status-active { background: #f0fdf4; border: 1px solid #bbf7d0; color: #15803d; }
+    .title { text-align: center; margin-bottom: 28px; }
+    .title h2 { font-size: 28px; margin-bottom: 6px; }
+    .title p { color: #64748b; font-size: 14px; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 20px; }
+    .card { background: #fff; border: 2px solid #005b96; border-radius: 14px; padding: 26px 22px; position: relative; display: flex; flex-direction: column; justify-content: space-between; box-shadow: 0 4px 14px rgba(0, 91, 150, 0.08); }
+    .badge { position: absolute; top: -11px; right: 16px; background: #005b96; color: #fff; font-size: 10px; font-weight: 700; padding: 4px 10px; border-radius: 99px; letter-spacing: 0.5px; }
+    .card h3 { font-size: 20px; margin-bottom: 6px; }
+    .desc { font-size: 13px; color: #64748b; min-height: 36px; margin-bottom: 16px; }
+    .price { font-size: 32px; font-weight: 800; color: #005b96; }
+    .duration { font-size: 13px; color: #64748b; margin-bottom: 18px; }
+    ul { list-style: none; margin-bottom: 22px; }
+    li { font-size: 13px; color: #334155; padding: 5px 0; }
+    li::before { content: "✓ "; color: #16a34a; font-weight: 700; }
+    .modal-bg { display: none; position: fixed; inset: 0; background: rgba(15, 23, 42, 0.5); align-items: center; justify-content: center; padding: 16px; }
+    .modal { background: #fff; border-radius: 12px; max-width: 420px; width: 100%; padding: 24px; }
+    .modal h3 { margin-bottom: 8px; color: #005b96; }
+    .info-box { background: #f1f5f9; padding: 12px; border-radius: 8px; font-size: 13px; margin: 12px 0; line-height: 1.5; }
+    input { width: 100%; padding: 10px 12px; border: 1px solid #cbd5e1; border-radius: 6px; margin: 6px 0 12px; font-size: 14px; }
+    label { font-size: 13px; font-weight: 600; color: #334155; }
+    .msg { font-size: 13px; margin-top: 8px; text-align: center; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <h1>Business License PDF Editor</h1>
+      <p id="userLine">Not signed in • Subscription Plans</p>
+    </div>
+    <div class="nav-actions">
+      <a href="/editor" id="editorBtn" class="btn-outline" style="display:none;">Open PDF Editor</a>
+      <a href="/login" id="loginBtn" class="btn-outline">Login / Signup</a>
+      <button id="logoutBtn" class="btn-outline" style="display:none;">Logout</button>
+    </div>
+  </header>
+
+  <div class="container">
+    <div id="statusBanner" class="status-banner status-none">
+      <strong>Status: No Active Plan</strong> — Please login and choose a subscription plan below to access the PDF Editor.
+    </div>
+
+    <div class="title">
+      <h2>Choose Your Subscription Plan</h2>
+      <p>Select a plan, complete payment using the instructions, and submit your TXID for fast verification.</p>
+    </div>
+
+    <div class="grid">
+      <div class="card">
+        <span class="badge">STARTER</span>
+        <div>
+          <h3>Weekly</h3>
+          <p class="desc">Ideal for quick tasks and short-term PDF editing needs</p>
+          <div class="price">BDT 200</div>
+          <div class="duration">For 5 days</div>
+          <ul>
+            <li>Unlimited PDF downloads</li>
+            <li>Edit, merge &amp; compress PDFs</li>
+            <li>All business &amp; country templates</li>
+            <li>No watermarks on exported files</li>
+            <li>Standard email support</li>
+          </ul>
+        </div>
+        <button class="btn-primary" onclick="openPayModal('weekly', 'Weekly', 200)">Subscribe Now</button>
+      </div>
+
+      <div class="card">
+        <span class="badge">POPULAR</span>
+        <div>
+          <h3>Bi-Weekly</h3>
+          <p class="desc">Best for ongoing projects, proposals, and mid-term usage</p>
+          <div class="price">BDT 450</div>
+          <div class="duration">For 15 days</div>
+          <ul>
+            <li>Unlimited PDF downloads</li>
+            <li>Edit, merge, split &amp; sign PDFs</li>
+            <li>All business &amp; country templates</li>
+            <li>No watermarks on exported files</li>
+            <li>Priority support</li>
+          </ul>
+        </div>
+        <button class="btn-primary" onclick="openPayModal('biweekly', 'Bi-Weekly', 450)">Subscribe Now</button>
+      </div>
+
+      <div class="card">
+        <span class="badge">BEST VALUE</span>
+        <div>
+          <h3>Monthly</h3>
+          <p class="desc">Full access for teams and regular business document workflows</p>
+          <div class="price">BDT 500</div>
+          <div class="duration">For 30 days</div>
+          <ul>
+            <li>Unlimited PDF downloads</li>
+            <li>Full PDF editing, OCR &amp; e-signatures</li>
+            <li>All business &amp; country templates</li>
+            <li>Cloud storage &amp; batch processing</li>
+            <li>No watermarks on exported files</li>
+            <li>24/7 VIP Priority support</li>
+          </ul>
+        </div>
+        <button class="btn-primary" onclick="openPayModal('monthly', 'Monthly', 500)">Subscribe Now</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Payment Modal -->
+  <div class="modal-bg" id="payModal">
+    <div class="modal">
+      <h3 id="modalTitle">Subscribe</h3>
+      <div class="info-box">
+        <strong>bKash / Nagad (Send Money):</strong><br>
+        Number: <strong>01XXXXXXXXX</strong> <em>(Change this to your number)</em><br>
+        Amount: <strong id="modalAmount"></strong>
+      </div>
+      <label>Your Sender Number</label>
+      <input type="text" id="senderNumber" placeholder="e.g. 017XXXXXXXX" />
+      <label>Transaction ID (TXID)</label>
+      <input type="text" id="txid" placeholder="e.g. BGD7X9K2LM" />
+      <button class="btn-primary" onclick="submitPayment()">Submit TXID for Verification</button>
+      <button class="btn-outline" style="width:100%; margin-top:8px;" onclick="closeModal()">Cancel</button>
+      <p class="msg" id="payMsg"></p>
+    </div>
+  </div>
+
+  <script>
+    let currentUser = null;
+    let selectedPlan = '';
+
+    async function loadUser() {
+      const res = await fetch('/api/me');
+      if (!res.ok) return;
+      const data = await res.json();
+      currentUser = data.user;
+      document.getElementById('userLine').textContent = `Signed in as ${currentUser.username} • Subscription Plans`;
+      document.getElementById('loginBtn').style.display = 'none';
+      document.getElementById('logoutBtn').style.display = 'inline-block';
+
+      const banner = document.getElementById('statusBanner');
+      if (currentUser.planStatus === 'active') {
+        banner.className = 'status-banner status-active';
+        const exp = new Date(currentUser.expiryDate).toLocaleDateString();
+        banner.innerHTML = `<strong>Active Plan: ${currentUser.plan}</strong> (Expires: ${exp}) — You can access the PDF Editor now!`;
+        document.getElementById('editorBtn').style.display = 'inline-block';
+      } else if (currentUser.planStatus === 'pending') {
+        banner.className = 'status-banner status-pending';
+        banner.innerHTML = `<strong>Status: Payment Pending</strong> — Your TXID is waiting for admin verification.`;
+      } else {
+        banner.className = 'status-banner status-none';
+        banner.innerHTML = `<strong>Status: No Active Plan</strong> — Please choose a subscription plan below to access the PDF Editor.`;
+      }
+    }
+
+    document.getElementById('logoutBtn').onclick = async () => {
+      await fetch('/api/logout', { method: 'POST' });
+      location.reload();
+    };
+
+    function openPayModal(key, name, amount) {
+      if (!currentUser) {
+        location.href = '/login';
+        return;
+      }
+      selectedPlan = key;
+      document.getElementById('modalTitle').textContent = `Subscribe: ${name} Plan`;
+      document.getElementById('modalAmount').textContent = `BDT ${amount}`;
+      document.getElementById('payMsg').textContent = '';
+      document.getElementById('payModal').style.display = 'flex';
+    }
+
+    function closeModal() {
+      document.getElementById('payModal').style.display = 'none';
+    }
+
+    async function submitPayment() {
+      const senderNumber = document.getElementById('senderNumber').value.trim();
+      const txid = document.getElementById('txid').value.trim();
+      const msg = document.getElementById('payMsg');
+
+      const res = await fetch('/api/pay', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ planKey: selectedPlan, senderNumber, txid })
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        msg.style.color = '#b91c1c';
+        msg.textContent = data.error || 'Failed to submit';
+        return;
+      }
+      msg.style.color = '#15803d';
+      msg.textContent = data.message;
+      setTimeout(() => location.reload(), 1200);
+    }
+
+    loadUser();
+  </script>
+</body>
+</html>
