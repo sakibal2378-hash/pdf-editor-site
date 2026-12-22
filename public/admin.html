@@ -3,73 +3,202 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Admin Panel — Payment Verification</title>
+  <title>Admin Panel — Full Control</title>
   <style>
     * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
     body { background: #f3f6fa; color: #0f172a; margin: 0; padding: 24px; }
-    .container { max-width: 960px; margin: 0 auto; }
-    h1 { color: #005b96; margin-bottom: 16px; }
-    .login-bar { display: flex; gap: 10px; margin-bottom: 20px; }
-    input { padding: 10px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 14px; }
-    button { padding: 8px 14px; border: none; border-radius: 6px; cursor: pointer; font-weight: 600; font-size: 13px; }
+    .container { max-width: 1080px; margin: 0 auto; }
+    header { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 18px; }
+    h1 { color: #005b96; margin: 0; font-size: 22px; }
+    h2 { color: #0f172a; font-size: 16px; margin: 0 0 12px; }
+    .login-bar { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 14px; background: #fff; padding: 14px; border-radius: 10px; border: 1px solid #e2e8f0; }
+    input, textarea, select { padding: 9px 11px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 13px; color: #0f172a; }
+    input[type="text"], textarea { width: 100%; }
+    textarea { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }
+    button, .link-btn { padding: 8px 13px; border: none; border-radius: 6px; cursor: pointer; font-weight: 600; font-size: 13px; text-decoration: none; display: inline-block; }
     .btn-blue { background: #005b96; color: #fff; }
-    .btn-green { background: #16a34a; color: #fff; margin-right: 6px; }
+    .btn-blue:hover { background: #004675; }
+    .btn-green { background: #16a34a; color: #fff; }
     .btn-red { background: #dc2626; color: #fff; }
-    table { width: 100%; border-collapse: collapse; background: #fff; border-radius: 10px; overflow: hidden; box-shadow: 0 2px 10px rgba(0,0,0,0.05); }
-    th, td { padding: 12px 14px; text-align: left; border-bottom: 1px solid #e2e8f0; font-size: 13px; }
+    .btn-outline { background: #fff; color: #334155; border: 1px solid #cbd5e1; }
+    .btn-sm { padding: 5px 9px; font-size: 12px; }
+    .tabs { display: flex; gap: 8px; margin-bottom: 16px; flex-wrap: wrap; }
+    .tab-btn { background: #fff; color: #334155; border: 1px solid #cbd5e1; }
+    .tab-btn.active { background: #005b96; color: #fff; border-color: #005b96; }
+    .card { background: #fff; border: 1px solid #e2e8f0; border-radius: 10px; padding: 18px; box-shadow: 0 2px 8px rgba(0,0,0,0.04); margin-bottom: 18px; }
+    .panel { display: none; }
+    .panel.active { display: block; }
+    table { width: 100%; border-collapse: collapse; }
+    th, td { padding: 10px 12px; text-align: left; border-bottom: 1px solid #e2e8f0; font-size: 13px; }
     th { background: #005b96; color: #fff; }
     .status-pending { color: #b45309; font-weight: 700; }
-    .status-approved { color: #15803d; font-weight: 700; }
-    .status-rejected { color: #b91c1c; font-weight: 700; }
+    .status-approved, .status-active { color: #15803d; font-weight: 700; }
+    .status-rejected, .status-none { color: #b91c1c; font-weight: 700; }
+    .field { margin-bottom: 14px; }
+    .field label { display: block; font-size: 12px; font-weight: 700; color: #334155; margin-bottom: 5px; }
+    .field small { display: block; color: #64748b; font-size: 11px; margin-top: 4px; }
+    .msg { font-size: 13px; margin: 0 0 12px; min-height: 18px; }
+    .msg.err { color: #b91c1c; }
+    .msg.ok { color: #15803d; font-weight: 600; }
+    .actions { display: flex; gap: 6px; flex-wrap: wrap; }
+    .table-wrap { overflow-x: auto; }
   </style>
 </head>
 <body>
   <div class="container">
-    <h1>Admin Dashboard — TXID Verification</h1>
+    <header>
+      <h1>Admin Dashboard — Full Control</h1>
+      <div class="actions">
+        <a href="/editor" class="link-btn btn-outline">Open Editor</a>
+        <a href="/plans" class="link-btn btn-outline">View Plans</a>
+      </div>
+    </header>
+
     <div class="login-bar">
-      <input type="password" id="adminPass" placeholder="Enter Admin Password" />
-      <button class="btn-blue" onclick="loadPayments()">Load Payments</button>
+      <input type="password" id="adminPass" placeholder="Enter Admin Password" style="min-width:220px;" />
+      <button class="btn-blue" onclick="loadAll()">Login & Load All</button>
+      <button class="btn-outline" onclick="clearSavedPass()">Clear Password</button>
     </div>
-    <p id="msg" style="color:#b91c1c; font-size:13px;"></p>
-    <table>
-      <thead>
-        <tr>
-          <th>User</th>
-          <th>Plan</th>
-          <th>Amount</th>
-          <th>Sender No.</th>
-          <th>TXID</th>
-          <th>Status</th>
-          <th>Action</th>
-        </tr>
-      </thead>
-      <tbody id="rows">
-        <tr><td colspan="7">Enter admin password and click "Load Payments".</td></tr>
-      </tbody>
-    </table>
+    <p id="msg" class="msg"></p>
+
+    <div class="tabs">
+      <button class="tab-btn active" onclick="showTab('payments', this)">Payments (TXID)</button>
+      <button class="tab-btn" onclick="showTab('users', this)">Users & Plans</button>
+      <button class="tab-btn" onclick="showTab('settings', this)">PDF & Site Settings</button>
+    </div>
+
+    <!-- Tab 1: Payments -->
+    <div id="tab-payments" class="panel active card">
+      <h2>TXID Payment Verification</h2>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>User</th>
+              <th>Plan</th>
+              <th>Amount</th>
+              <th>Sender No.</th>
+              <th>TXID</th>
+              <th>Status</th>
+              <th>Action</th>
+            </tr>
+          </thead>
+          <tbody id="paymentRows">
+            <tr><td colspan="7">Enter admin password and click "Login & Load All".</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- Tab 2: Users -->
+    <div id="tab-users" class="panel card">
+      <h2>All Users & Subscription Control</h2>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Username</th>
+              <th>Status</th>
+              <th>Plan</th>
+              <th>Expiry Date</th>
+              <th>Manual Actions</th>
+            </tr>
+          </thead>
+          <tbody id="userRows">
+            <tr><td colspan="5">Load data to see users.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- Tab 3: Settings -->
+    <div id="tab-settings" class="panel card">
+      <h2>Global Site & PDF Editor Settings (Saved in MongoDB)</h2>
+
+      <div class="field">
+        <label>Payment Number (bKash / Nagad)</label>
+        <input type="text" id="cfgPaymentNumber" placeholder="01XXXXXXXXX" />
+      </div>
+
+      <div class="field">
+        <label>Random Manager Names (comma separated)</label>
+        <input type="text" id="cfgRandomNames" placeholder="Karim Badawi, Tariq Al Mansoor, Nadia Hassan" />
+      </div>
+
+      <div class="field">
+        <label>Templates List (JSON array for Country dropdown)</label>
+        <textarea id="cfgTemplates" rows="5"></textarea>
+        <small>Example: [{"name":"Dubai","url":"/templates/Document%20editor.pdf"}]</small>
+      </div>
+
+      <div class="field">
+        <label>PDF Field Coordinates (JSON — paste directly from Editor → Copy Coords)</label>
+        <textarea id="cfgFields" rows="12"></textarea>
+        <small>You can paste either pure JSON or the full "const FIELDS = { ... };" output from Copy Coords.</small>
+      </div>
+
+      <button class="btn-green" onclick="saveConfig()">Save All Settings</button>
+    </div>
   </div>
 
   <script>
-    async function loadPayments() {
-      const pass = document.getElementById('adminPass').value;
-      const msg = document.getElementById('msg');
-      msg.textContent = '';
+    const PASS_KEY = 'admin_pass_cache';
 
-      const res = await fetch('/api/admin/payments', {
-        headers: { 'x-admin-pass': pass }
-      });
+    window.addEventListener('DOMContentLoaded', () => {
+      const saved = sessionStorage.getItem(PASS_KEY);
+      if (saved) {
+        document.getElementById('adminPass').value = saved;
+        loadAll();
+      }
+    });
+
+    function getPass() {
+      return document.getElementById('adminPass').value;
+    }
+
+    function clearSavedPass() {
+      sessionStorage.removeItem(PASS_KEY);
+      document.getElementById('adminPass').value = '';
+      setMsg('Saved password cleared.', false);
+    }
+
+    function setMsg(text, isErr) {
+      const el = document.getElementById('msg');
+      el.textContent = text;
+      el.className = 'msg ' + (isErr ? 'err' : 'ok');
+    }
+
+    function showTab(name, btn) {
+      document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+      document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+      document.getElementById('tab-' + name).classList.add('active');
+      btn.classList.add('active');
+    }
+
+    async function loadAll() {
+      const pass = getPass();
+      if (!pass) return setMsg('Please enter admin password.', true);
+      setMsg('Loading...', false);
+
+      const ok1 = await loadPayments();
+      if (!ok1) return;
+      sessionStorage.setItem(PASS_KEY, pass);
+      await Promise.all([loadUsers(), loadConfig()]);
+      setMsg('All admin data loaded!', false);
+    }
+
+    async function loadPayments() {
+      const res = await fetch('/api/admin/payments', { headers: { 'x-admin-pass': getPass() } });
       const data = await res.json();
       if (!res.ok) {
-        msg.textContent = data.error || 'Unauthorized';
-        return;
+        setMsg(data.error || 'Unauthorized', true);
+        return false;
       }
-
-      const tbody = document.getElementById('rows');
+      const tbody = document.getElementById('paymentRows');
       if (!data.payments.length) {
         tbody.innerHTML = '<tr><td colspan="7">No payments submitted yet.</td></tr>';
-        return;
+        return true;
       }
-
       tbody.innerHTML = data.payments.map(p => `
         <tr>
           <td>${p.username}</td>
@@ -78,23 +207,113 @@
           <td>${p.senderNumber}</td>
           <td><strong>${p.txid}</strong></td>
           <td class="status-${p.status}">${p.status.toUpperCase()}</td>
-          <td>
+          <td class="actions">
             ${p.status === 'pending'
-              ? `<button class="btn-green" onclick="act('${p._id}', 'approve')">Approve</button>
-                 <button class="btn-red" onclick="act('${p._id}', 'reject')">Reject</button>`
+              ? `<button class="btn-green btn-sm" onclick="actPayment('${p._id}', 'approve')">Approve</button>
+                 <button class="btn-red btn-sm" onclick="actPayment('${p._id}', 'reject')">Reject</button>`
               : '-'}
           </td>
         </tr>
       `).join('');
+      return true;
     }
 
-    async function act(id, action) {
-      const pass = document.getElementById('adminPass').value;
+    async function actPayment(id, action) {
       await fetch(`/api/admin/payments/${id}/${action}`, {
         method: 'POST',
-        headers: { 'x-admin-pass': pass }
+        headers: { 'x-admin-pass': getPass() }
       });
-      loadPayments();
+      await loadPayments();
+      await loadUsers();
+    }
+
+    async function loadUsers() {
+      const res = await fetch('/api/admin/users', { headers: { 'x-admin-pass': getPass() } });
+      if (!res.ok) return;
+      const data = await res.json();
+      const tbody = document.getElementById('userRows');
+      if (!data.users.length) {
+        tbody.innerHTML = '<tr><td colspan="5">No users registered yet.</td></tr>';
+        return;
+      }
+      tbody.innerHTML = data.users.map(u => {
+        const exp = u.expiryDate ? new Date(u.expiryDate).toLocaleString() : '-';
+        return `
+          <tr>
+            <td><strong>${u.username}</strong></td>
+            <td class="status-${u.planStatus}">${u.planStatus.toUpperCase()}</td>
+            <td>${u.plan || '-'}</td>
+            <td>${exp}</td>
+            <td class="actions">
+              <button class="btn-blue btn-sm" onclick="activateUser('${u._id}', 5, 'Weekly')">+5d</button>
+              <button class="btn-blue btn-sm" onclick="activateUser('${u._id}', 15, 'Bi-Weekly')">+15d</button>
+              <button class="btn-green btn-sm" onclick="activateUser('${u._id}', 30, 'Monthly')">+30d</button>
+              <button class="btn-red btn-sm" onclick="revokeUser('${u._id}')">Revoke</button>
+            </td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    async function activateUser(id, days, plan) {
+      await fetch(`/api/admin/users/${id}/activate`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-admin-pass': getPass() },
+        body: JSON.stringify({ days, plan })
+      });
+      setMsg(`User activated for ${days} days.`, false);
+      loadUsers();
+    }
+
+    async function revokeUser(id) {
+      if (!confirm('Revoke this user plan and lock editor access?')) return;
+      await fetch(`/api/admin/users/${id}/revoke`, {
+        method: 'POST',
+        headers: { 'x-admin-pass': getPass() }
+      });
+      setMsg('User plan revoked.', false);
+      loadUsers();
+    }
+
+    async function loadConfig() {
+      const res = await fetch('/api/admin/config', { headers: { 'x-admin-pass': getPass() } });
+      if (!res.ok) return;
+      const { config } = await res.json();
+      document.getElementById('cfgPaymentNumber').value = config.paymentNumber || '';
+      document.getElementById('cfgRandomNames').value = (config.randomNames || []).join(', ');
+      document.getElementById('cfgTemplates').value = JSON.stringify(config.templates || [], null, 2);
+      document.getElementById('cfgFields').value = JSON.stringify(config.fields || {}, null, 2);
+    }
+
+    async function saveConfig() {
+      let templates, fields;
+      try {
+        templates = JSON.parse(document.getElementById('cfgTemplates').value);
+      } catch {
+        return setMsg('Templates must be valid JSON array.', true);
+      }
+      try {
+        let rawFields = document.getElementById('cfgFields').value.trim();
+        rawFields = rawFields.replace(/^const\s+FIELDS\s*=\s*/, '').replace(/;\s*$/, '');
+        fields = JSON.parse(rawFields);
+      } catch {
+        return setMsg('Field Coordinates must be valid JSON.', true);
+      }
+
+      const paymentNumber = document.getElementById('cfgPaymentNumber').value.trim();
+      const randomNames = document.getElementById('cfgRandomNames').value
+        .split(',')
+        .map(s => s.trim())
+        .filter(Boolean);
+
+      const res = await fetch('/api/admin/config', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-admin-pass': getPass() },
+        body: JSON.stringify({ paymentNumber, templates, randomNames, fields })
+      });
+      const data = await res.json();
+      if (!res.ok) return setMsg(data.error || 'Save failed', true);
+      setMsg('Settings saved to MongoDB!', false);
     }
   </script>
 </body>
