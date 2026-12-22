@@ -4,25 +4,119 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>PDF Editor — Active Workspace</title>
+  <!-- pdf.js for rendering & pdf-lib for editing/exporting -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+  <script src="https://unpkg.com/pdf-lib@1.17.1/dist/pdf-lib.min.js"></script>
   <style>
     * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
     body { background: #f3f6fa; margin: 0; color: #0f172a; }
-    header { background: #fff; border-bottom: 1px solid #e2e8f0; padding: 14px 28px; display: flex; justify-content: space-between; align-items: center; }
+    header { background: #fff; border-bottom: 1px solid #e2e8f0; padding: 12px 24px; display: flex; justify-content: space-between; align-items: center; }
     header h1 { font-size: 18px; color: #005b96; margin: 0; }
-    .container { max-width: 820px; margin: 36px auto; background: #fff; padding: 28px; border-radius: 12px; border: 1px solid #e2e8f0; }
-    .btn { background: #005b96; color: #fff; border: none; padding: 10px 18px; border-radius: 6px; cursor: pointer; font-weight: 600; text-decoration: none; font-size: 14px; }
+    .header-right { display: flex; gap: 10px; align-items: center; font-size: 13px; color: #475569; }
+    .btn { background: #005b96; color: #fff; border: none; padding: 8px 14px; border-radius: 6px; cursor: pointer; font-weight: 600; text-decoration: none; font-size: 13px; }
+    .btn:hover { background: #004675; }
+    .btn-outline { background: #fff; color: #334155; border: 1px solid #cbd5e1; }
+    .btn-green { background: #16a34a; }
+    .btn-green:hover { background: #15803d; }
+    .btn-red { background: #dc2626; }
+    .btn.active { outline: 2px solid #0f172a; }
+    .locked { max-width: 520px; margin: 60px auto; background: #fff; padding: 32px; border-radius: 12px; border: 1px solid #e2e8f0; text-align: center; }
+    .workspace { display: none; padding: 16px 24px; }
+    .toolbar { background: #fff; border: 1px solid #e2e8f0; border-radius: 10px; padding: 12px 16px; display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 16px; box-shadow: 0 2px 6px rgba(0,0,0,0.04); }
+    .toolbar input[type="text"], .toolbar input[type="number"] { padding: 7px 10px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 13px; }
+    .toolbar input[type="color"] { width: 34px; height: 32px; border: 1px solid #cbd5e1; border-radius: 6px; padding: 2px; cursor: pointer; }
+    .divider { width: 1px; height: 26px; background: #e2e8f0; }
+    .stage-wrap { display: flex; flex-direction: column; align-items: center; gap: 12px; }
+    .page-nav { display: flex; gap: 12px; align-items: center; font-size: 13px; font-weight: 600; }
+    .canvas-box { position: relative; background: #fff; box-shadow: 0 4px 18px rgba(0,0,0,0.12); display: inline-block; cursor: crosshair; }
+    canvas { display: block; }
+    .overlay-item { position: absolute; cursor: move; user-select: none; }
+    .overlay-text { padding: 1px 2px; line-height: 1.1; white-space: pre; border: 1px dashed rgba(0,91,150,0.4); }
+    .overlay-box { background: #fff; border: 1px dashed rgba(100,116,139,0.6); }
+    .overlay-img { border: 1px dashed rgba(0,91,150,0.4); }
+    .hint { font-size: 12px; color: #64748b; text-align: center; }
   </style>
 </head>
 <body>
   <header>
     <h1>Business License PDF Editor</h1>
-    <a href="/plans" class="btn">Back to Plans</a>
+    <div class="header-right">
+      <span id="planInfo"></span>
+      <a href="/plans" class="btn btn-outline">Back to Plans</a>
+    </div>
   </header>
-  <div class="container" id="content">
+
+  <div id="loadingBox" class="locked">
     <p>Checking subscription status...</p>
   </div>
 
+  <div id="lockedBox" class="locked" style="display:none;">
+    <h2>Access Locked</h2>
+    <p>You need an active subscription plan to use the PDF Editor.</p><br>
+    <a href="/plans" class="btn">Choose a Plan</a>
+  </div>
+
+  <div id="workspace" class="workspace">
+    <div class="toolbar">
+      <label class="btn btn-outline" style="cursor:pointer;">
+        Upload PDF
+        <input type="file" id="pdfInput" accept="application/pdf" style="display:none;" />
+      </label>
+
+      <div class="divider"></div>
+
+      <button class="btn active" id="modeText" onclick="setMode('text')">+ Text</button>
+      <input type="text" id="textValue" placeholder="Text to add..." value="Sample Text" style="width:150px;" />
+      <input type="number" id="fontSize" value="16" min="6" max="72" title="Font Size" style="width:58px;" />
+      <input type="color" id="textColor" value="#000000" title="Text Color" />
+
+      <div class="divider"></div>
+
+      <button class="btn btn-outline" id="modeBox" onclick="setMode('box')">+ Whiteout Box</button>
+      <input type="number" id="boxW" value="120" min="10" max="500" title="Box Width" style="width:60px;" />
+      <input type="number" id="boxH" value="24" min="10" max="300" title="Box Height" style="width:60px;" />
+
+      <div class="divider"></div>
+
+      <label class="btn btn-outline" style="cursor:pointer;">
+        + Image / Sign
+        <input type="file" id="imgInput" accept="image/png, image/jpeg" style="display:none;" />
+      </label>
+
+      <div class="divider"></div>
+
+      <button class="btn btn-red" onclick="undoLast()">Undo</button>
+      <button class="btn btn-green" onclick="downloadPDF()">Download PDF</button>
+    </div>
+
+    <p class="hint">Upload a PDF, choose a tool (Text / Whiteout Box / Image), then <strong>click anywhere on the PDF</strong> to place it. You can also drag placed items to adjust their position.</p>
+
+    <div class="stage-wrap">
+      <div class="page-nav" id="pageNav" style="display:none;">
+        <button class="btn btn-outline" onclick="changePage(-1)">Prev</button>
+        <span id="pageLabel">Page 1 / 1</span>
+        <button class="btn btn-outline" onclick="changePage(1)">Next</button>
+      </div>
+
+      <div class="canvas-box" id="canvasBox">
+        <canvas id="pdfCanvas"></canvas>
+      </div>
+    </div>
+  </div>
+
   <script>
+    pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+
+    let rawPdfBytes = null;
+    let pdfDoc = null;
+    let currentPage = 1;
+    let totalPages = 0;
+    let scale = 1.3;
+    let mode = 'text';
+    let pendingImgData = null;
+    let pendingImgType = null;
+    let edits = []; // { page, type, x, y, w, h, text, size, color, imgData, imgType }
+
     async function checkAccess() {
       const res = await fetch('/api/me');
       if (!res.ok) {
@@ -30,16 +124,222 @@
         return;
       }
       const { user } = await res.json();
-      const box = document.getElementById('content');
+      document.getElementById('loadingBox').style.display = 'none';
       if (user.planStatus !== 'active') {
-        box.innerHTML = `<h2>Access Locked</h2><p>You need an active subscription plan to use the PDF Editor.</p><br><a href="/plans" class="btn">Choose a Plan</a>`;
+        document.getElementById('lockedBox').style.display = 'block';
         return;
       }
-      box.innerHTML = `
-        <h2>Welcome, ${user.username}!</h2>
-        <p>Your <strong>${user.plan}</strong> plan is active. Here you can plug in your PDF upload &amp; editing tools using <code>pdf-lib</code> or <code>pdf.js</code>.</p>
-      `;
+      document.getElementById('planInfo').textContent = `${user.username} • ${user.plan} Plan`;
+      document.getElementById('workspace').style.display = 'block';
     }
+
+    function setMode(newMode) {
+      mode = newMode;
+      document.getElementById('modeText').className = 'btn ' + (mode === 'text' ? 'active' : 'btn-outline');
+      document.getElementById('modeBox').className = 'btn ' + (mode === 'box' ? 'active' : 'btn-outline');
+    }
+
+    document.getElementById('pdfInput').addEventListener('change', async (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      rawPdfBytes = await file.arrayBuffer();
+      edits = [];
+      pdfDoc = await pdfjsLib.getDocument({ data: rawPdfBytes.slice(0) }).promise;
+      totalPages = pdfDoc.numPages;
+      currentPage = 1;
+      document.getElementById('pageNav').style.display = 'flex';
+      renderPage();
+    });
+
+    document.getElementById('imgInput').addEventListener('change', async (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        pendingImgData = reader.result;
+        pendingImgType = file.type;
+        mode = 'image';
+        document.getElementById('modeText').className = 'btn btn-outline';
+        document.getElementById('modeBox').className = 'btn btn-outline';
+        alert('Image ready! Now click on the PDF where you want to place it.');
+      };
+      reader.readAsDataURL(file);
+    });
+
+    async function renderPage() {
+      if (!pdfDoc) return;
+      const page = await pdfDoc.getPage(currentPage);
+      const viewport = page.getViewport({ scale });
+      const canvas = document.getElementById('pdfCanvas');
+      const ctx = canvas.getContext('2d');
+      canvas.width = viewport.width;
+      canvas.height = viewport.height;
+      await page.render({ canvasContext: ctx, viewport }).promise;
+      document.getElementById('pageLabel').textContent = `Page ${currentPage} / ${totalPages}`;
+      renderOverlays();
+    }
+
+    function changePage(delta) {
+      const next = currentPage + delta;
+      if (next >= 1 && next <= totalPages) {
+        currentPage = next;
+        renderPage();
+      }
+    }
+
+    document.getElementById('canvasBox').addEventListener('click', (e) => {
+      if (!pdfDoc || e.target.classList.contains('overlay-item')) return;
+      const rect = e.currentTarget.getBoundingClientRect();
+      const x = e.clientX - rect.left;
+      const y = e.clientY - rect.top;
+
+      if (mode === 'text') {
+        const text = document.getElementById('textValue').value;
+        const size = parseInt(document.getElementById('fontSize').value, 10) || 16;
+        const color = document.getElementById('textColor').value;
+        if (!text) return;
+        edits.push({ page: currentPage, type: 'text', x, y, text, size, color });
+      } else if (mode === 'box') {
+        const w = parseInt(document.getElementById('boxW').value, 10) || 120;
+        const h = parseInt(document.getElementById('boxH').value, 10) || 24;
+        edits.push({ page: currentPage, type: 'box', x, y, w, h });
+      } else if (mode === 'image' && pendingImgData) {
+        edits.push({ page: currentPage, type: 'image', x, y, w: 120, h: 60, imgData: pendingImgData, imgType: pendingImgType });
+        setMode('text');
+      }
+      renderOverlays();
+    });
+
+    function renderOverlays() {
+      const box = document.getElementById('canvasBox');
+      box.querySelectorAll('.overlay-item').forEach(el => el.remove());
+
+      edits.forEach((item) => {
+        if (item.page !== currentPage) return;
+        let el;
+        if (item.type === 'text') {
+          el = document.createElement('div');
+          el.className = 'overlay-item overlay-text';
+          el.textContent = item.text;
+          el.style.fontSize = (item.size * scale) + 'px';
+          el.style.color = item.color;
+          el.style.left = item.x + 'px';
+          el.style.top = item.y + 'px';
+        } else if (item.type === 'box') {
+          el = document.createElement('div');
+          el.className = 'overlay-item overlay-box';
+          el.style.width = item.w + 'px';
+          el.style.height = item.h + 'px';
+          el.style.left = item.x + 'px';
+          el.style.top = item.y + 'px';
+        } else if (item.type === 'image') {
+          el = document.createElement('img');
+          el.className = 'overlay-item overlay-img';
+          el.src = item.imgData;
+          el.style.width = item.w + 'px';
+          el.style.height = item.h + 'px';
+          el.style.left = item.x + 'px';
+          el.style.top = item.y + 'px';
+        }
+
+        // Drag to reposition
+        el.onmousedown = (ev) => {
+          ev.stopPropagation();
+          const startX = ev.clientX;
+          const startY = ev.clientY;
+          const origX = item.x;
+          const origY = item.y;
+          function onMove(m) {
+            item.x = origX + (m.clientX - startX);
+            item.y = origY + (m.clientY - startY);
+            el.style.left = item.x + 'px';
+            el.style.top = item.y + 'px';
+          }
+          function onUp() {
+            window.removeEventListener('mousemove', onMove);
+            window.removeEventListener('mouseup', onUp);
+          }
+          window.addEventListener('mousemove', onMove);
+          window.addEventListener('mouseup', onUp);
+        };
+
+        box.appendChild(el);
+      });
+    }
+
+    function undoLast() {
+      for (let i = edits.length - 1; i >= 0; i--) {
+        if (edits[i].page === currentPage) {
+          edits.splice(i, 1);
+          break;
+        }
+      }
+      renderOverlays();
+    }
+
+    function hexToRgb(hex) {
+      const r = parseInt(hex.slice(1, 3), 16) / 255;
+      const g = parseInt(hex.slice(3, 5), 16) / 255;
+      const b = parseInt(hex.slice(5, 7), 16) / 255;
+      return PDFLib.rgb(r, g, b);
+    }
+
+    async function downloadPDF() {
+      if (!rawPdfBytes) {
+        alert('Please upload a PDF first.');
+        return;
+      }
+      const pdfLibDoc = await PDFLib.PDFDocument.load(rawPdfBytes);
+      const font = await pdfLibDoc.embedFont(PDFLib.StandardFonts.Helvetica);
+      const pages = pdfLibDoc.getPages();
+
+      for (const item of edits) {
+        const page = pages[item.page - 1];
+        const { height } = page.getSize();
+        const pdfX = item.x / scale;
+
+        if (item.type === 'box') {
+          const pdfW = item.w / scale;
+          const pdfH = item.h / scale;
+          const pdfY = height - (item.y / scale) - pdfH;
+          page.drawRectangle({
+            x: pdfX,
+            y: pdfY,
+            width: pdfW,
+            height: pdfH,
+            color: PDFLib.rgb(1, 1, 1)
+          });
+        } else if (item.type === 'text') {
+          const pdfY = height - (item.y / scale) - item.size;
+          page.drawText(item.text, {
+            x: pdfX,
+            y: pdfY,
+            size: item.size,
+            font,
+            color: hexToRgb(item.color)
+          });
+        } else if (item.type === 'image') {
+          const pdfW = item.w / scale;
+          const pdfH = item.h / scale;
+          const pdfY = height - (item.y / scale) - pdfH;
+          const imgBytes = await fetch(item.imgData).then(r => r.arrayBuffer());
+          const img = item.imgType === 'image/png'
+            ? await pdfLibDoc.embedPng(imgBytes)
+            : await pdfLibDoc.embedJpg(imgBytes);
+          page.drawImage(img, { x: pdfX, y: pdfY, width: pdfW, height: pdfH });
+        }
+      }
+
+      const modifiedBytes = await pdfLibDoc.save();
+      const blob = new Blob([modifiedBytes], { type: 'application/pdf' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'edited-document.pdf';
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+
     checkAccess();
   </script>
 </body>
