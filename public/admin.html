@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Admin Panel — Visual Control</title>
+  <title>Admin Panel — Visual PDF Control</title>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
   <style>
     * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
@@ -57,6 +57,7 @@
     .field-card { border: 1px solid #e2e8f0; border-radius: 8px; padding: 10px; margin-bottom: 10px; background: #fff; }
     .field-card.selected { border-color: #005b96; background: #f0f9ff; }
     .field-card-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; gap: 6px; }
+    .badge { font-size: 10px; font-weight: 600; background: #e0f2fe; color: #0369a1; padding: 2px 6px; border-radius: 10px; margin-left: 4px; }
     .field-card-row { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 6px; }
     .field-card-row3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px; margin-bottom: 6px; }
     .field-mini-label { display: block; font-size: 11px; font-weight: 600; color: #64748b; margin-bottom: 2px; }
@@ -169,7 +170,6 @@
 
     <!-- Tab 3: Visual No-Code PDF Builder & Country Manager -->
     <div id="tab-settings" class="panel">
-      <!-- Top Row: Payment + Random Names & Country Manager -->
       <div class="grid-2">
         <div class="card">
           <h3>General Settings</h3>
@@ -179,7 +179,7 @@
           </div>
           <div>
             <span class="field-mini-label">Random Manager Names (comma separated)</span>
-            <input type="text" id="cfgRandomNames" placeholder="Karim Badawi, Tariq Al Mansoor, Nadia Hassan" />
+            <input type="text" id="cfgRandomNames" placeholder="Rania Al Falasi, Karim Badawi, Tariq Al Mansoor, Nadia Hassan" />
           </div>
         </div>
 
@@ -197,21 +197,19 @@
         </div>
       </div>
 
-      <!-- Visual PDF Field Builder -->
       <div class="card">
         <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:12px;">
           <h2 style="margin:0;">Visual PDF Field Editor (Drag & Drop)</h2>
           <div class="actions">
+            <button class="btn-outline btn-sm" onclick="enableDefaultRandoms()">Enable Auto-Randomize</button>
             <button class="btn-blue btn-sm" onclick="addNewField()">+ Add New Field</button>
             <button class="btn-green" onclick="saveConfig()">Save All Settings (Update All Users)</button>
           </div>
         </div>
 
         <div class="builder-layout">
-          <!-- Left: Field List -->
           <div class="builder-left" id="fieldList"></div>
 
-          <!-- Right: Live PDF Canvas -->
           <div class="builder-right">
             <div class="preview-bar">
               <div class="actions">
@@ -389,16 +387,45 @@
       loadUsers();
     }
 
-    // Load config into visual controls
+    // Automatically ensure License, Tax & Manager fields have Randomize types set
+    function autoTagRandomFields() {
+      Object.keys(fields).forEach(key => {
+        const f = fields[key];
+        if (f.source) return;
+        const low = (key + ' ' + (f.label || '')).toLowerCase();
+        if (!f.type || f.type === 'text') {
+          if (low.includes('license')) f.type = 'rand_license';
+          else if (low.includes('tax')) f.type = 'rand_tax';
+          else if (low.includes('manager')) f.type = 'rand_name';
+        }
+        if (low.includes('address') && !f.type) f.type = 'textarea';
+      });
+    }
+
+    function enableDefaultRandoms() {
+      autoTagRandomFields();
+      renderFieldList();
+      renderOverlays();
+      setMsg('Auto-Randomize enabled for License, Tax & Manager fields! Now click "Save All Settings".', false);
+    }
+
+    function getTypeBadge(type) {
+      if (type === 'rand_license') return '<span class="badge">Last 7 digits random</span>';
+      if (type === 'rand_tax') return '<span class="badge">Last 5 digits random</span>';
+      if (type === 'rand_name') return '<span class="badge">Random</span>';
+      return '';
+    }
+
     async function loadConfig() {
       const res = await fetch('/api/admin/config', { headers: { 'x-admin-pass': getPass() } });
       if (!res.ok) return;
       const { config } = await res.json();
       document.getElementById('cfgPaymentNumber').value = config.paymentNumber || '';
-      document.getElementById('cfgRandomNames').value = (config.randomNames || []).join(', ');
+      document.getElementById('cfgRandomNames').value = (config.randomNames || ['Rania Al Falasi', 'Karim Badawi', 'Tariq Al Mansoor', 'Nadia Hassan']).join(', ');
       templates = Array.isArray(config.templates) ? config.templates : [];
       fields = (config.fields && typeof config.fields === 'object') ? config.fields : {};
 
+      autoTagRandomFields();
       renderCountries();
       renderFieldList();
       if (templates.length) {
@@ -406,7 +433,6 @@
       }
     }
 
-    // Country Manager
     function renderCountries() {
       const list = document.getElementById('countryList');
       const select = document.getElementById('previewCountrySelect');
@@ -451,7 +477,6 @@
       renderCountries();
     }
 
-    // Field Builder
     function addNewField() {
       const label = prompt('New field label (e.g. Issue Date):');
       if (!label || !label.trim()) return;
@@ -487,7 +512,7 @@
       fields[key][prop] = value;
       if (prop === 'type' && value !== 'mirror') delete fields[key].source;
       renderOverlays();
-      if (prop === 'type') renderFieldList();
+      if (prop === 'type' || prop === 'label') renderFieldList();
     }
 
     function renderFieldList() {
@@ -509,7 +534,7 @@
         return `
           <div class="field-card ${selectedFieldKey === key ? 'selected' : ''}" onclick="selectField('${key}')">
             <div class="field-card-top">
-              <strong style="font-size:13px;color:#005b96;">${escapeHtml(f.label || key)}</strong>
+              <strong style="font-size:13px;color:#005b96;">${escapeHtml(f.label || key)}${getTypeBadge(fType)}</strong>
               <button class="btn-red btn-sm" onclick="event.stopPropagation(); deleteField('${key}')">Delete</button>
             </div>
             <div class="field-card-row">
@@ -522,8 +547,8 @@
                 <select onchange="updateFieldProp('${key}', 'type', this.value)">
                   <option value="text" ${fType === 'text' ? 'selected' : ''}>Text</option>
                   <option value="textarea" ${fType === 'textarea' ? 'selected' : ''}>Multi-line</option>
-                  <option value="rand_license" ${fType === 'rand_license' ? 'selected' : ''}>Random License</option>
-                  <option value="rand_tax" ${fType === 'rand_tax' ? 'selected' : ''}>Random Tax</option>
+                  <option value="rand_license" ${fType === 'rand_license' ? 'selected' : ''}>Random License (7 digits)</option>
+                  <option value="rand_tax" ${fType === 'rand_tax' ? 'selected' : ''}>Random Tax (5 digits)</option>
                   <option value="rand_name" ${fType === 'rand_name' ? 'selected' : ''}>Random Name</option>
                   <option value="mirror" ${fType === 'mirror' ? 'selected' : ''}>Mirror Another</option>
                 </select>
@@ -567,7 +592,6 @@
       renderOverlays();
     }
 
-    // PDF Rendering & Dragging
     async function loadAdminPdf(url) {
       if (!url) return;
       try {
@@ -676,7 +700,7 @@
       });
       const data = await res.json();
       if (!res.ok) return setMsg(data.error || 'Save failed', true);
-      setMsg('Saved! All users will now see your updated countries, fields, and positions.', false);
+      setMsg('Saved! All users will now see your updated positions & Auto-Randomized fields.', false);
     }
 
     function escapeHtml(s) {
