@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Login — Business License PDF Editor</title>
+  <style>
+    * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    body { background: #f3f6fa; display: flex; align-items: center; justify-content: center; min-height: 100vh; margin: 0; padding: 16px; }
+    .box { background: #fff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 28px; width: 100%; max-width: 380px; box-shadow: 0 4px 16px rgba(0,0,0,0.06); }
+    h2 { color: #005b96; margin: 0 0 6px; font-size: 22px; }
+    p { color: #64748b; font-size: 13px; margin: 0 0 20px; }
+    label { font-size: 13px; font-weight: 600; color: #334155; }
+    input { width: 100%; padding: 10px 12px; border: 1px solid #cbd5e1; border-radius: 6px; margin: 6px 0 14px; font-size: 14px; }
+    button { width: 100%; padding: 11px; background: #005b96; color: #fff; border: none; border-radius: 8px; font-weight: 600; cursor: pointer; font-size: 14px; }
+    button:hover { background: #004675; }
+    .switch { text-align: center; margin-top: 14px; font-size: 13px; color: #64748b; }
+    .switch a { color: #005b96; cursor: pointer; font-weight: 600; text-decoration: none; }
+    .msg { text-align: center; font-size: 13px; margin-top: 10px; color: #b91c1c; }
+  </style>
+</head>
+<body>
+  <div class="box">
+    <h2 id="title">Login</h2>
+    <p>Sign in to manage your subscription and access the PDF Editor.</p>
+    <label>Username</label>
+    <input type="text" id="username" placeholder="Enter username" />
+    <label>Password</label>
+    <input type="password" id="password" placeholder="Enter password" />
+    <button id="submitBtn" onclick="handleAuth()">Login</button>
+    <p class="msg" id="msg"></p>
+    <div class="switch">
+      <span id="switchText">Don't have an account?</span>
+      <a id="switchLink" onclick="toggleMode()">Create account</a>
+    </div>
+  </div>
+
+  <script>
+    let isLogin = true;
+
+    function toggleMode() {
+      isLogin = !isLogin;
+      document.getElementById('title').textContent = isLogin ? 'Login' : 'Create Account';
+      document.getElementById('submitBtn').textContent = isLogin ? 'Login' : 'Sign Up';
+      document.getElementById('switchText').textContent = isLogin ? "Don't have an account?" : "Already have an account?";
+      document.getElementById('switchLink').textContent = isLogin ? 'Create account' : 'Login';
+      document.getElementById('msg').textContent = '';
+    }
+
+    async function handleAuth() {
+      const username = document.getElementById('username').value.trim();
+      const password = document.getElementById('password').value;
+      const msg = document.getElementById('msg');
+
+      const endpoint = isLogin ? '/api/login' : '/api/signup';
+      const res = await fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username, password })
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        msg.textContent = data.error || 'Error occurred';
+        return;
+      }
+      location.href = '/plans';
+    }
+  </script>
+</body>
+</html>
