@@ -3,25 +3,35 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>PDF Editor — Form & Live Preview</title>
+  <title>PDF Editor — Live Form & Preview</title>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
   <script src="https://unpkg.com/pdf-lib@1.17.1/dist/pdf-lib.min.js"></script>
   <style>
     * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
     body { background: #f3f6fa; margin: 0; color: #0f172a; }
-    header { background: #fff; border-bottom: 1px solid #e2e8f0; padding: 12px 24px; display: flex; justify-content: space-between; align-items: center; }
+    header { background: #fff; border-bottom: 1px solid #e2e8f0; padding: 12px 24px; display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
     header h1 { font-size: 18px; color: #005b96; margin: 0; }
     header p { font-size: 12px; color: #64748b; margin: 2px 0 0; }
-    .header-right { display: flex; gap: 10px; align-items: center; font-size: 13px; color: #475569; }
     .btn { background: #005b96; color: #fff; border: none; padding: 8px 14px; border-radius: 6px; cursor: pointer; font-weight: 600; text-decoration: none; font-size: 13px; }
     .btn:hover { background: #004675; }
     .btn-outline { background: #fff; color: #334155; border: 1px solid #cbd5e1; }
     .btn-outline:hover { background: #f8fafc; }
-    .btn-active { background: #0f172a; color: #fff; border: 1px solid #0f172a; }
-    .btn-green { background: #16a34a; color: #fff; }
-    .btn-green:hover { background: #15803d; }
     .btn-sm { padding: 6px 10px; font-size: 12px; }
     .locked { max-width: 520px; margin: 60px auto; background: #fff; padding: 32px; border-radius: 12px; border: 1px solid #e2e8f0; text-align: center; }
+
+    /* Header Controls */
+    .top-controls { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .country-pill { display: flex; align-items: center; gap: 8px; background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 10px; padding: 5px 10px; font-size: 13px; font-weight: 600; }
+    .country-pill select { border: none; background: transparent; font-size: 13px; font-weight: 600; color: #0f172a; outline: none; cursor: pointer; }
+    .pill-green { display: inline-flex; align-items: center; gap: 6px; background: #ecfdf5; color: #047857; border: 1px solid #a7f3d0; padding: 6px 12px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+    .pill-green .dot { width: 8px; height: 8px; background: #10b981; border-radius: 50%; }
+    .pill-blue { background: #eff6ff; color: #1d4ed8; border: 1px solid #bfdbfe; padding: 6px 12px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+    .user-menu { position: relative; }
+    .user-btn { background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 999px; padding: 6px 12px; font-size: 12px; font-weight: 700; color: #0f172a; cursor: pointer; }
+    .user-dropdown { display: none; position: absolute; right: 0; top: 110%; background: #fff; border: 1px solid #e2e8f0; border-radius: 8px; min-width: 140px; box-shadow: 0 8px 20px rgba(0,0,0,0.08); z-index: 50; overflow: hidden; }
+    .user-dropdown.open { display: block; }
+    .user-dropdown a, .user-dropdown button { display: block; width: 100%; text-align: left; padding: 9px 12px; font-size: 13px; color: #334155; text-decoration: none; background: #fff; border: none; cursor: pointer; }
+    .user-dropdown a:hover, .user-dropdown button:hover { background: #f1f5f9; }
 
     /* Two-column layout */
     .workspace { display: none; padding: 20px; max-width: 1280px; margin: 0 auto; }
@@ -49,28 +59,6 @@
     canvas { display: block; }
     .overlay-group { position: absolute; pointer-events: none; background: transparent; }
     .overlay-line { white-space: pre; line-height: 1.2; color: #000; font-family: Helvetica, Arial, sans-serif; background: transparent; }
-    .adjust-mode .overlay-group {
-      pointer-events: auto;
-      cursor: move;
-      user-select: none;
-      outline: 2px dashed #005b96;
-      background: rgba(0, 91, 150, 0.08);
-      border-radius: 3px;
-    }
-    .adjust-mode .overlay-group::before {
-      content: attr(data-label);
-      position: absolute;
-      top: -16px;
-      left: 0;
-      background: #005b96;
-      color: #fff;
-      font-size: 10px;
-      font-weight: 700;
-      padding: 1px 5px;
-      border-radius: 3px;
-      white-space: nowrap;
-    }
-    .hint { font-size: 12px; color: #64748b; margin-top: 10px; text-align: center; }
     .err-box { color: #b91c1c; background: #fef2f2; border: 1px solid #fecaca; padding: 12px; border-radius: 8px; font-size: 13px; display: none; margin-bottom: 12px; width: 100%; }
 
     @media (max-width: 900px) {
@@ -82,12 +70,28 @@
 <body>
   <header>
     <div>
-      <h1>Business License PDF Editor</h1>
-      <p>Template: Document editor.pdf</p>
+      <h1>PDF Editor</h1>
+      <p id="templateLabel">Loading template...</p>
     </div>
-    <div class="header-right">
-      <span id="planInfo"></span>
-      <a href="/plans" class="btn btn-outline btn-sm">Back to Plans</a>
+
+    <div class="country-pill">
+      <span>Country</span>
+      <select id="countrySelect" onchange="switchTemplate(this.value)"></select>
+    </div>
+
+    <div class="top-controls">
+      <span class="pill-green"><span class="dot"></span><span id="activeUsersCount">1 Active User</span></span>
+      <span class="pill-blue" id="planBadge">Active</span>
+      <button type="button" class="btn btn-outline btn-sm" onclick="randomizeAll()">Randomize</button>
+
+      <div class="user-menu">
+        <button type="button" class="user-btn" id="userMenuBtn" onclick="toggleUserMenu()">Account ▾</button>
+        <div class="user-dropdown" id="userDropdown">
+          <a href="/plans">My Plan</a>
+          <a href="/admin">Admin Panel</a>
+          <button type="button" onclick="logoutUser()">Logout</button>
+        </div>
+      </div>
     </div>
   </header>
 
@@ -103,62 +107,9 @@
 
   <div id="workspace" class="workspace">
     <div class="layout">
-      <!-- Left Sidebar Form -->
+      <!-- Dynamic Left Sidebar Form (Built from Admin Settings) -->
       <div class="sidebar">
-        <div class="section-header">
-          <span>AUTO-RANDOMIZED FIELDS</span>
-          <button type="button" class="btn btn-outline btn-sm" onclick="randomizeAll()">Randomize All</button>
-        </div>
-
-        <div class="field">
-          <label>License Number</label>
-          <div class="input-row">
-            <input type="text" id="licenseNo" oninput="updatePreview()" />
-            <button type="button" class="btn btn-outline btn-sm" onclick="randLicense()">Random</button>
-          </div>
-        </div>
-
-        <div class="field">
-          <label>Tax Registration Number</label>
-          <div class="input-row">
-            <input type="text" id="taxNo" oninput="updatePreview()" />
-            <button type="button" class="btn btn-outline btn-sm" onclick="randTax()">Random</button>
-          </div>
-        </div>
-
-        <div class="field">
-          <label>Manager Name</label>
-          <div class="input-row">
-            <input type="text" id="managerName" oninput="updatePreview()" />
-            <button type="button" class="btn btn-outline btn-sm" onclick="randManager()">Random</button>
-          </div>
-        </div>
-
-        <hr />
-
-        <div class="section-header">
-          <span>COMPANY DETAILS (AUTO-FILLS PDF)</span>
-        </div>
-
-        <div class="field">
-          <label>Company Name</label>
-          <input type="text" id="companyName" placeholder="e.g. Horizon Tech Solutions" oninput="updatePreview()" />
-        </div>
-
-        <div class="field">
-          <label>Company Type <span class="badge">Also sets Activities</span></label>
-          <input type="text" id="companyType" placeholder="e.g. Professional services" oninput="updatePreview()" />
-        </div>
-
-        <div class="field">
-          <label>Address (up to 4 lines recommended)</label>
-          <textarea id="address" rows="4" placeholder="Line 1&#10;Line 2&#10;Line 3" oninput="updatePreview()"></textarea>
-        </div>
-
-        <div class="field">
-          <label>Phone Number</label>
-          <input type="text" id="phone" placeholder="e.g. +971..." oninput="updatePreview()" />
-        </div>
+        <div id="dynamicForm"></div>
 
         <div class="btn-row">
           <button type="button" class="btn btn-outline" onclick="fillSample()">Fill Sample</button>
@@ -177,27 +128,18 @@
             <button class="btn btn-outline btn-sm" onclick="changePage(-1)">Prev</button>
             <span id="pageLabel">Page 1 / 1</span>
             <button class="btn btn-outline btn-sm" onclick="changePage(1)">Next</button>
-            <span style="margin-left:8px;">Zoom:</span>
+          </div>
+          <div class="toolbar-group">
+            <span>Zoom:</span>
             <button class="btn btn-outline btn-sm" onclick="changeZoom(-0.15)">-</button>
             <span id="zoomLabel">120%</span>
             <button class="btn btn-outline btn-sm" onclick="changeZoom(0.15)">+</button>
-          </div>
-
-          <div class="toolbar-group">
-            <button class="btn btn-outline btn-sm" id="adjustBtn" onclick="toggleAdjust()">Adjust Position</button>
-            <button class="btn btn-green btn-sm" id="savePosBtn" onclick="savePositions()" style="display:none;">Save Positions</button>
-            <button class="btn btn-outline btn-sm" id="copyPosBtn" onclick="copyPositions()" style="display:none;">Copy Coords</button>
-            <button class="btn btn-outline btn-sm" id="resetPosBtn" onclick="resetPositions()" style="display:none;">Reset</button>
           </div>
         </div>
 
         <div class="canvas-box" id="canvasBox">
           <canvas id="pdfCanvas"></canvas>
         </div>
-
-        <p class="hint" id="hintText">
-          Click <strong>Adjust Position</strong> to drag any text field directly onto the exact spot on your PDF, then click <strong>Save Positions</strong>.
-        </p>
       </div>
     </div>
   </div>
@@ -205,49 +147,20 @@
   <script>
     pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
 
-    const TEMPLATE_URL = '/templates/Document%20editor.pdf';
-    const STORAGE_KEY = 'pdf_editor_field_positions_v1';
-
-    // activities automatically pulls its value from companyType (source: 'companyType')
-    const DEFAULT_FIELDS = {
-      licenseNo:   { label: 'License No', page: 1, x: 250, y: 650, size: 11, whiteBg: false },
-      companyName: { label: 'Company Name', page: 1, x: 250, y: 605, size: 11, whiteBg: false },
-      companyType: { label: 'Company Type', page: 1, x: 250, y: 560, size: 11, whiteBg: false },
-      taxNo:       { label: 'Tax Reg No', page: 1, x: 250, y: 515, size: 11, whiteBg: false },
-      address:     { label: 'Address', page: 1, x: 250, y: 470, size: 10, lineHeight: 13, whiteBg: false },
-      managerName: { label: 'Manager Name', page: 1, x: 250, y: 390, size: 11, whiteBg: false },
+    let TEMPLATES = [{ name: 'Dubai', url: '/templates/Document%20editor.pdf' }];
+    let RANDOM_NAMES = ['Karim Badawi', 'Tariq Al Mansoor', 'Nadia Hassan', 'Omar Farooq'];
+    let FIELDS = {
+      licenseNo:   { label: 'License No', type: 'rand_license', page: 1, x: 250, y: 650, size: 11, whiteBg: false },
+      companyName: { label: 'Company Name', type: 'text', page: 1, x: 250, y: 605, size: 11, whiteBg: false },
+      companyType: { label: 'Company Type', type: 'text', page: 1, x: 250, y: 560, size: 11, whiteBg: false },
+      taxNo:       { label: 'Tax Reg No', type: 'rand_tax', page: 1, x: 250, y: 515, size: 11, whiteBg: false },
+      address:     { label: 'Address', type: 'textarea', page: 1, x: 250, y: 470, size: 10, lineHeight: 13, whiteBg: false },
+      managerName: { label: 'Manager Name', type: 'rand_name', page: 1, x: 250, y: 390, size: 11, whiteBg: false },
       activities:  { label: 'Activities', source: 'companyType', page: 1, x: 250, y: 345, size: 10, lineHeight: 13, whiteBg: false },
-      phone:       { label: 'Phone', page: 1, x: 250, y: 295, size: 11, whiteBg: false }
+      phone:       { label: 'Phone', type: 'text', page: 1, x: 250, y: 295, size: 11, whiteBg: false }
     };
 
-    function getFieldValue(id) {
-      const cfg = FIELDS[id];
-      const sourceId = cfg && cfg.source ? cfg.source : id;
-      const el = document.getElementById(sourceId);
-      return el ? el.value : '';
-    }
-
-    function loadSavedFields() {
-      const copy = JSON.parse(JSON.stringify(DEFAULT_FIELDS));
-      try {
-        const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null');
-        if (saved && typeof saved === 'object') {
-          Object.keys(copy).forEach(k => {
-            if (saved[k]) {
-              if (typeof saved[k].x === 'number') copy[k].x = saved[k].x;
-              if (typeof saved[k].y === 'number') copy[k].y = saved[k].y;
-              if (typeof saved[k].page === 'number') copy[k].page = saved[k].page;
-            }
-          });
-        }
-      } catch (e) {}
-      return copy;
-    }
-
-    let FIELDS = loadSavedFields();
-    let adjustMode = false;
-
-    const sampleNames = ['Karim Badawi', 'Tariq Al Mansoor', 'Nadia Hassan', 'Omar Farooq'];
+    let currentTemplateUrl = '/templates/Document%20editor.pdf';
     let rawPdfBytes = null;
     let pdfDoc = null;
     let currentPage = 1;
@@ -267,24 +180,190 @@
         document.getElementById('lockedBox').style.display = 'block';
         return;
       }
-      document.getElementById('planInfo').textContent = `${user.username} • ${user.plan} Plan`;
+
+      updatePlanBadge(user);
       document.getElementById('workspace').style.display = 'block';
-      await loadTemplate();
+      pingActiveUsers();
+      setInterval(pingActiveUsers, 20000);
+
+      await loadGlobalConfig();
+      buildCountrySelect();
+      buildDynamicForm();
+      await loadTemplate(currentTemplateUrl);
     }
 
-    async function loadTemplate() {
+    async function loadGlobalConfig() {
       try {
-        const res = await fetch(TEMPLATE_URL);
-        if (!res.ok) throw new Error(`Could not load ${TEMPLATE_URL} (HTTP ${res.status})`);
+        const res = await fetch('/api/config');
+        if (!res.ok) return;
+        const cfg = await res.json();
+        if (Array.isArray(cfg.templates) && cfg.templates.length) {
+          TEMPLATES = cfg.templates;
+          currentTemplateUrl = TEMPLATES[0].url;
+        }
+        if (Array.isArray(cfg.randomNames) && cfg.randomNames.length) {
+          RANDOM_NAMES = cfg.randomNames;
+        }
+        if (cfg.fields && typeof cfg.fields === 'object' && Object.keys(cfg.fields).length) {
+          FIELDS = cfg.fields;
+        }
+      } catch (e) {}
+    }
+
+    function buildCountrySelect() {
+      const sel = document.getElementById('countrySelect');
+      sel.innerHTML = TEMPLATES.map(t =>
+        `<option value="${escapeAttr(t.url)}">${escapeHtml(t.name)}</option>`
+      ).join('');
+      if (TEMPLATES.length) {
+        sel.value = currentTemplateUrl;
+        document.getElementById('templateLabel').textContent = `Template: ${TEMPLATES[0].name}`;
+      }
+    }
+
+    async function switchTemplate(url) {
+      currentTemplateUrl = url;
+      const sel = document.getElementById('countrySelect');
+      const name = sel.selectedOptions[0] ? sel.selectedOptions[0].text : 'Template';
+      document.getElementById('templateLabel').textContent = `Template: ${name}`;
+      await loadTemplate(url);
+    }
+
+    function buildDynamicForm() {
+      const container = document.getElementById('dynamicForm');
+      const keys = Object.keys(FIELDS);
+
+      // Find which fields are mirrored by another field (to show a badge)
+      const mirroredBy = {};
+      keys.forEach(k => {
+        const src = FIELDS[k].source;
+        if (src) mirroredBy[src] = FIELDS[k].label || k;
+      });
+
+      const isRand = (f) => !f.source && (f.type === 'rand_license' || f.type === 'rand_tax' || f.type === 'rand_name' || kLooksRandom(f));
+      function kLooksRandom(f) { return false; }
+
+      const randKeys = keys.filter(k => {
+        const f = FIELDS[k];
+        if (f.source) return false;
+        return f.type === 'rand_license' || f.type === 'rand_tax' || f.type === 'rand_name';
+      });
+      const detailKeys = keys.filter(k => !FIELDS[k].source && !randKeys.includes(k));
+
+      let html = '';
+
+      if (randKeys.length) {
+        html += `
+          <div class="section-header">
+            <span>AUTO-RANDOMIZED FIELDS</span>
+            <button type="button" class="btn btn-outline btn-sm" onclick="randomizeAll()">Randomize All</button>
+          </div>
+        `;
+        randKeys.forEach(k => {
+          const f = FIELDS[k];
+          html += `
+            <div class="field">
+              <label>${escapeHtml(f.label || k)}</label>
+              <div class="input-row">
+                <input type="text" id="field-${escapeAttr(k)}" oninput="updatePreview()" />
+                <button type="button" class="btn btn-outline btn-sm" onclick="randomizeOne('${escapeAttr(k)}')">Random</button>
+              </div>
+            </div>
+          `;
+        });
+        html += '<hr />';
+      }
+
+      if (detailKeys.length) {
+        html += `<div class="section-header"><span>DOCUMENT DETAILS</span></div>`;
+        detailKeys.forEach(k => {
+          const f = FIELDS[k];
+          const badge = mirroredBy[k] ? `<span class="badge">Also sets ${escapeHtml(mirroredBy[k])}</span>` : '';
+          html += `<div class="field"><label>${escapeHtml(f.label || k)}${badge}</label>`;
+          if (f.type === 'textarea') {
+            html += `<textarea id="field-${escapeAttr(k)}" rows="4" oninput="updatePreview()"></textarea>`;
+          } else {
+            html += `<input type="text" id="field-${escapeAttr(k)}" oninput="updatePreview()" />`;
+          }
+          html += `</div>`;
+        });
+      }
+
+      container.innerHTML = html;
+    }
+
+    function getFieldValue(id) {
+      const f = FIELDS[id];
+      const sourceId = (f && f.source) ? f.source : id;
+      const el = document.getElementById('field-' + sourceId);
+      return el ? el.value : '';
+    }
+
+    function randomDigits(len) {
+      let out = '';
+      for (let i = 0; i < len; i++) out += Math.floor(Math.random() * 10);
+      return out;
+    }
+
+    function randomizeOne(key) {
+      const f = FIELDS[key];
+      const el = document.getElementById('field-' + key);
+      if (!f || !el) return;
+      if (f.type === 'rand_license') el.value = `${randomDigits(7)}.${randomDigits(2)}`;
+      else if (f.type === 'rand_tax') el.value = `23${randomDigits(5)}`;
+      else if (f.type === 'rand_name') el.value = RANDOM_NAMES[Math.floor(Math.random() * RANDOM_NAMES.length)];
+      updatePreview();
+    }
+
+    function randomizeAll() {
+      Object.keys(FIELDS).forEach(k => {
+        const t = FIELDS[k].type;
+        if (!FIELDS[k].source && (t === 'rand_license' || t === 'rand_tax' || t === 'rand_name')) {
+          randomizeOne(k);
+        }
+      });
+    }
+
+    function fillSample() {
+      randomizeAll();
+      Object.keys(FIELDS).forEach(k => {
+        const f = FIELDS[k];
+        if (f.source) return;
+        const el = document.getElementById('field-' + k);
+        if (!el) return;
+        if (f.type === 'rand_license' || f.type === 'rand_tax' || f.type === 'rand_name') return;
+        const low = (k + ' ' + (f.label || '')).toLowerCase();
+        if (low.includes('phone')) el.value = '+97140000000';
+        else if (low.includes('address')) el.value = 'Office 206, Main Tower\nBusiness District\nCity Center';
+        else if (low.includes('type')) el.value = 'Professional services';
+        else if (low.includes('name') || low.includes('company')) el.value = 'Horizon Tech Solutions';
+        else el.value = `Sample ${f.label || k}`;
+      });
+      updatePreview();
+    }
+
+    function clearInputs() {
+      Object.keys(FIELDS).forEach(k => {
+        const el = document.getElementById('field-' + k);
+        if (el) el.value = '';
+      });
+      updatePreview();
+    }
+
+    async function loadTemplate(url) {
+      const errBox = document.getElementById('errBox');
+      errBox.style.display = 'none';
+      try {
+        const res = await fetch(url);
+        if (!res.ok) throw new Error(`Could not load ${url} (HTTP ${res.status})`);
         rawPdfBytes = await res.arrayBuffer();
         pdfDoc = await pdfjsLib.getDocument({ data: rawPdfBytes.slice(0) }).promise;
         totalPages = pdfDoc.numPages;
         currentPage = 1;
         await renderPage();
       } catch (err) {
-        const box = document.getElementById('errBox');
-        box.style.display = 'block';
-        box.textContent = err.message;
+        errBox.style.display = 'block';
+        errBox.textContent = err.message;
       }
     }
 
@@ -320,174 +399,42 @@
       }
     }
 
-    function toggleAdjust() {
-      adjustMode = !adjustMode;
-      const box = document.getElementById('canvasBox');
-      const btn = document.getElementById('adjustBtn');
-      const hint = document.getElementById('hintText');
-
-      box.classList.toggle('adjust-mode', adjustMode);
-      btn.className = adjustMode ? 'btn btn-active btn-sm' : 'btn btn-outline btn-sm';
-      btn.textContent = adjustMode ? 'Done Adjusting' : 'Adjust Position';
-
-      document.getElementById('savePosBtn').style.display = adjustMode ? 'inline-block' : 'none';
-      document.getElementById('copyPosBtn').style.display = adjustMode ? 'inline-block' : 'none';
-      document.getElementById('resetPosBtn').style.display = adjustMode ? 'inline-block' : 'none';
-
-      hint.innerHTML = adjustMode
-        ? '<strong>Adjust Mode ON:</strong> Drag each blue-outlined box onto its exact spot on the PDF, then click <strong>Save Positions</strong>.'
-        : 'Click <strong>Adjust Position</strong> to drag any text field directly onto the exact spot on your PDF, then click <strong>Save Positions</strong>.';
-
-      updatePreview();
-    }
-
-    function savePositions() {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(FIELDS));
-      const hint = document.getElementById('hintText');
-      hint.innerHTML = '<strong style="color:#15803d;">Positions saved!</strong> Your custom placement will be remembered in this browser.';
-    }
-
-    function copyPositions() {
-      const clean = {};
-      Object.keys(FIELDS).forEach(k => {
-        const f = FIELDS[k];
-        clean[k] = { page: f.page, x: Math.round(f.x), y: Math.round(f.y), size: f.size, whiteBg: f.whiteBg };
-        if (f.lineHeight) clean[k].lineHeight = f.lineHeight;
-        if (f.source) clean[k].source = f.source;
-      });
-      const text = 'const FIELDS = ' + JSON.stringify(clean, null, 2) + ';';
-      navigator.clipboard.writeText(text).then(() => {
-        alert('Coordinates copied! You can paste them anywhere if needed.');
-      }).catch(() => {
-        prompt('Copy these coordinates:', text);
-      });
-    }
-
-    function resetPositions() {
-      if (!confirm('Reset all field positions to default?')) return;
-      localStorage.removeItem(STORAGE_KEY);
-      FIELDS = JSON.parse(JSON.stringify(DEFAULT_FIELDS));
-      updatePreview();
-    }
-
-    function randomDigits(len) {
-      let out = '';
-      for (let i = 0; i < len; i++) out += Math.floor(Math.random() * 10);
-      return out;
-    }
-
-    function randLicense() {
-      document.getElementById('licenseNo').value = `${randomDigits(7)}.${randomDigits(2)}`;
-      updatePreview();
-    }
-
-    function randTax() {
-      document.getElementById('taxNo').value = `23${randomDigits(5)}`;
-      updatePreview();
-    }
-
-    function randManager() {
-      document.getElementById('managerName').value = sampleNames[Math.floor(Math.random() * sampleNames.length)];
-      updatePreview();
-    }
-
-    function randomizeAll() {
-      randLicense();
-      randTax();
-      randManager();
-    }
-
-    function fillSample() {
-      randLicense();
-      randTax();
-      randManager();
-      document.getElementById('companyName').value = 'Horizon Tech Solutions';
-      document.getElementById('companyType').value = 'Professional services';
-      document.getElementById('address').value = 'Office 206, Main Tower\nBusiness District\nCity Center';
-      document.getElementById('phone').value = '+97140000000';
-      updatePreview();
-    }
-
-    function clearInputs() {
-      ['licenseNo', 'taxNo', 'managerName', 'companyName', 'companyType', 'address', 'phone']
-        .forEach(id => document.getElementById(id).value = '');
-      updatePreview();
-    }
-
     function updatePreview() {
       const box = document.getElementById('canvasBox');
       box.querySelectorAll('.overlay-group').forEach(el => el.remove());
 
       Object.keys(FIELDS).forEach(id => {
         const cfg = FIELDS[id];
-        if (cfg.page !== currentPage) return;
+        if ((cfg.page || 1) !== currentPage) return;
+        const val = getFieldValue(id);
+        if (!val) return;
 
-        let val = getFieldValue(id);
-        if (!val) {
-          if (!adjustMode) return;
-          val = `[${cfg.label}]`;
-        }
-
+        const size = cfg.size || 11;
+        const lh = cfg.lineHeight || (size + 3);
         const group = document.createElement('div');
         group.className = 'overlay-group';
-        group.setAttribute('data-label', `${cfg.label} (x:${Math.round(cfg.x)}, y:${Math.round(cfg.y)})`);
-        group.style.left = (cfg.x * scale) + 'px';
-        group.style.top = ((pdfHeight - cfg.y - cfg.size) * scale) + 'px';
+        group.style.left = ((cfg.x || 0) * scale) + 'px';
+        group.style.top = ((pdfHeight - (cfg.y || 0) - size) * scale) + 'px';
 
-        const lines = val.split('\n');
-        const lh = cfg.lineHeight || (cfg.size + 3);
-        lines.forEach(line => {
+        val.split('\n').forEach(line => {
           const lineEl = document.createElement('div');
           lineEl.className = 'overlay-line';
           lineEl.textContent = line || ' ';
-          lineEl.style.fontSize = (cfg.size * scale) + 'px';
+          lineEl.style.fontSize = (size * scale) + 'px';
           lineEl.style.height = (lh * scale) + 'px';
-          if (cfg.whiteBg && !adjustMode) {
+          if (cfg.whiteBg) {
             lineEl.style.background = '#ffffff';
             lineEl.style.padding = '0 3px';
           }
           group.appendChild(lineEl);
         });
 
-        // Drag logic when Adjust Mode is ON
-        if (adjustMode) {
-          group.onmousedown = (ev) => {
-            ev.preventDefault();
-            ev.stopPropagation();
-            const startX = ev.clientX;
-            const startY = ev.clientY;
-            const origX = cfg.x;
-            const origY = cfg.y;
-
-            function onMove(m) {
-              const dx = (m.clientX - startX) / scale;
-              const dy = (m.clientY - startY) / scale;
-              cfg.x = Math.round(origX + dx);
-              cfg.y = Math.round(origY - dy);
-              group.style.left = (cfg.x * scale) + 'px';
-              group.style.top = ((pdfHeight - cfg.y - cfg.size) * scale) + 'px';
-              group.setAttribute('data-label', `${cfg.label} (x:${cfg.x}, y:${cfg.y})`);
-            }
-
-            function onUp() {
-              window.removeEventListener('mousemove', onMove);
-              window.removeEventListener('mouseup', onUp);
-            }
-
-            window.addEventListener('mousemove', onMove);
-            window.addEventListener('mouseup', onUp);
-          };
-        }
-
         box.appendChild(group);
       });
     }
 
     async function downloadPDF() {
-      if (!rawPdfBytes) {
-        alert('Template PDF is not loaded yet.');
-        return;
-      }
+      if (!rawPdfBytes) return alert('Template PDF is not loaded yet.');
       const pdfLibDoc = await PDFLib.PDFDocument.load(rawPdfBytes);
       const font = await pdfLibDoc.embedFont(PDFLib.StandardFonts.Helvetica);
       const pages = pdfLibDoc.getPages();
@@ -496,28 +443,28 @@
         const cfg = FIELDS[id];
         const val = getFieldValue(id);
         if (!val) return;
-        const page = pages[cfg.page - 1];
+        const page = pages[(cfg.page || 1) - 1];
         if (!page) return;
 
-        const lines = val.split('\n');
-        const lh = cfg.lineHeight || (cfg.size + 3);
-        lines.forEach((line, idx) => {
+        const size = cfg.size || 11;
+        const lh = cfg.lineHeight || (size + 3);
+        val.split('\n').forEach((line, idx) => {
           if (!line) return;
-          const yPos = cfg.y - idx * lh;
+          const yPos = (cfg.y || 0) - idx * lh;
           if (cfg.whiteBg) {
-            const w = font.widthOfTextAtSize(line, cfg.size) + 4;
+            const w = font.widthOfTextAtSize(line, size) + 4;
             page.drawRectangle({
-              x: cfg.x - 2,
+              x: (cfg.x || 0) - 2,
               y: yPos - 2,
               width: w,
-              height: cfg.size + 3,
+              height: size + 3,
               color: PDFLib.rgb(1, 1, 1)
             });
           }
           page.drawText(line, {
-            x: cfg.x,
+            x: cfg.x || 0,
             y: yPos,
-            size: cfg.size,
+            size,
             font,
             color: PDFLib.rgb(0, 0, 0)
           });
@@ -532,6 +479,54 @@
       a.download = 'Document-edited.pdf';
       a.click();
       URL.revokeObjectURL(url);
+    }
+
+    // Header helpers
+    async function pingActiveUsers() {
+      try {
+        const res = await fetch('/api/heartbeat', { method: 'POST' });
+        if (!res.ok) return;
+        const { count } = await res.json();
+        document.getElementById('activeUsersCount').textContent =
+          `${count} Active ${count === 1 ? 'User' : 'Users'}`;
+      } catch (e) {}
+    }
+
+    function updatePlanBadge(user) {
+      document.getElementById('userMenuBtn').textContent = `${user.username} ▾`;
+      const badge = document.getElementById('planBadge');
+      if (user.expiryDate) {
+        const diff = new Date(user.expiryDate) - Date.now();
+        if (diff > 0) {
+          const days = Math.floor(diff / 86400000);
+          const hrs = Math.floor((diff % 86400000) / 3600000);
+          badge.textContent = `Active • ${days}d ${hrs}h left`;
+          return;
+        }
+      }
+      badge.textContent = `Active • ${user.plan || 'Plan'}`;
+    }
+
+    function toggleUserMenu() {
+      document.getElementById('userDropdown').classList.toggle('open');
+    }
+
+    document.addEventListener('click', (e) => {
+      if (!e.target.closest('.user-menu')) {
+        document.getElementById('userDropdown').classList.remove('open');
+      }
+    });
+
+    async function logoutUser() {
+      await fetch('/api/logout', { method: 'POST' });
+      location.href = '/login';
+    }
+
+    function escapeHtml(s) {
+      return String(s).replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
+    }
+    function escapeAttr(s) {
+      return String(s).replace(/"/g, '&quot;').replace(/'/g, '&#39;');
     }
 
     checkAccess();
