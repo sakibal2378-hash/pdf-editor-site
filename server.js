@@ -11,7 +11,7 @@ const MONGO_URI = process.env.MONGO_URI || '';
 const JWT_SECRET = process.env.SESSION_SECRET || 'dev-secret-change-this';
 const ADMIN_PASS = process.env.ADMIN_PASS || 'admin123';
 
-app.use(express.json());
+app.use(express.json({ limit: '2mb' }));
 app.use(cookieParser());
 app.use(express.static(path.join(__dirname, 'public')));
 
@@ -21,6 +21,25 @@ if (MONGO_URI) {
     .then(() => console.log('MongoDB connected'))
     .catch(err => console.error('MongoDB error:', err));
 }
+
+// Default global config
+const DEFAULT_CONFIG = {
+  paymentNumber: '01XXXXXXXXX',
+  templates: [
+    { name: 'Dubai', url: '/templates/Document%20editor.pdf' }
+  ],
+  randomNames: ['Karim Badawi', 'Tariq Al Mansoor', 'Nadia Hassan', 'Omar Farooq'],
+  fields: {
+    licenseNo:   { label: 'License No', page: 1, x: 250, y: 650, size: 11, whiteBg: false },
+    companyName: { label: 'Company Name', page: 1, x: 250, y: 605, size: 11, whiteBg: false },
+    companyType: { label: 'Company Type', page: 1, x: 250, y: 560, size: 11, whiteBg: false },
+    taxNo:       { label: 'Tax Reg No', page: 1, x: 250, y: 515, size: 11, whiteBg: false },
+    address:     { label: 'Address', page: 1, x: 250, y: 470, size: 10, lineHeight: 13, whiteBg: false },
+    managerName: { label: 'Manager Name', page: 1, x: 250, y: 390, size: 11, whiteBg: false },
+    activities:  { label: 'Activities', source: 'companyType', page: 1, x: 250, y: 345, size: 10, lineHeight: 13, whiteBg: false },
+    phone:       { label: 'Phone', page: 1, x: 250, y: 295, size: 11, whiteBg: false }
+  }
+};
 
 // Schemas
 const userSchema = new mongoose.Schema({
@@ -43,14 +62,67 @@ const paymentSchema = new mongoose.Schema({
   createdAt: { type: Date, default: Date.now }
 });
 
+const siteConfigSchema = new mongoose.Schema({
+  key: { type: String, unique: true, default: 'main' },
+  paymentNumber: { type: String, default: DEFAULT_CONFIG.paymentNumber },
+  templates: { type: Array, default: DEFAULT_CONFIG.templates },
+  randomNames: { type: Array, default: DEFAULT_CONFIG.randomNames },
+  fields: { type: mongoose.Schema.Types.Mixed, default: DEFAULT_CONFIG.fields },
+  updatedAt: { type: Date, default: Date.now }
+});
+
 const User = mongoose.model('User', userSchema);
 const Payment = mongoose.model('Payment', paymentSchema);
+const SiteConfig = mongoose.model('SiteConfig', siteConfigSchema);
 
 const PLANS = {
   weekly: { name: 'Weekly', amount: 200, days: 5 },
   biweekly: { name: 'Bi-Weekly', amount: 450, days: 15 },
   monthly: { name: 'Monthly', amount: 500, days: 30 }
 };
+
+async function getOrCreateConfig() {
+  let cfg = await SiteConfig.findOne({ key: 'main' });
+  if (!cfg) {
+    cfg = await SiteConfig.create({ key: 'main', ...DEFAULT_CONFIG });
+  }
+  return cfg;
+}
+
+// Live Active Users tracker (keeps users who pinged in last 60 seconds)
+const activeUsers = new Map();
+
+app.post('/api/heartbeat', (req, res) => {
+  let userKey = req.ip;
+  const token = req.cookies.token;
+  if (token) {
+    try {
+      const decoded = jwt.verify(token, JWT_SECRET);
+      userKey = decoded.id;
+    } catch {}
+  }
+  activeUsers.set(userKey, Date.now());
+  const now = Date.now();
+  for (const [key, lastSeen] of activeUsers.entries()) {
+    if (now - lastSeen > 60000) activeUsers.delete(key);
+  }
+  res.json({ count: activeUsers.size });
+});
+
+// Public / Editor config route
+app.get('/api/config', async (req, res) => {
+  try {
+    const cfg = await getOrCreateConfig();
+    res.json({
+      paymentNumber: cfg.paymentNumber,
+      templates: cfg.templates,
+      randomNames: cfg.randomNames,
+      fields: cfg.fields
+    });
+  } catch (err) {
+    res.json(DEFAULT_CONFIG);
+  }
+});
 
 // Auth middleware
 async function requireAuth(req, res, next) {
@@ -153,7 +225,7 @@ app.post('/api/pay', requireAuth, async (req, res) => {
   }
 });
 
-// Admin routes
+// Admin: Payments
 app.get('/api/admin/payments', requireAdmin, async (req, res) => {
   const payments = await Payment.find().sort({ createdAt: -1 }).limit(100);
   res.json({ payments });
@@ -186,6 +258,77 @@ app.post('/api/admin/payments/:id/:action', requireAdmin, async (req, res) => {
     }
     await payment.save();
     res.json({ ok: true });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Admin: Users management
+app.get('/api/admin/users', requireAdmin, async (req, res) => {
+  try {
+    const users = await User.find().select('-passwordHash').sort({ _id: -1 }).limit(200);
+    res.json({ users });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.post('/api/admin/users/:id/activate', requireAdmin, async (req, res) => {
+  try {
+    const days = parseInt(req.body.days, 10) || 30;
+    const planName = req.body.plan || `${days}-Day Manual`;
+    const user = await User.findById(req.params.id);
+    if (!user) return res.status(404).json({ error: 'User not found' });
+
+    user.plan = planName;
+    user.planStatus = 'active';
+    user.expiryDate = new Date(Date.now() + days * 24 * 60 * 60 * 1000);
+    await user.save();
+    res.json({ ok: true, user });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.post('/api/admin/users/:id/revoke', requireAdmin, async (req, res) => {
+  try {
+    const user = await User.findById(req.params.id);
+    if (!user) return res.status(404).json({ error: 'User not found' });
+
+    user.plan = null;
+    user.planStatus = 'none';
+    user.expiryDate = null;
+    await user.save();
+    res.json({ ok: true, user });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Admin: Global site & PDF editor config
+app.get('/api/admin/config', requireAdmin, async (req, res) => {
+  try {
+    const cfg = await getOrCreateConfig();
+    res.json({ config: cfg });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.post('/api/admin/config', requireAdmin, async (req, res) => {
+  try {
+    const { paymentNumber, templates, randomNames, fields } = req.body;
+    const cfg = await getOrCreateConfig();
+    if (typeof paymentNumber === 'string') cfg.paymentNumber = paymentNumber.trim();
+    if (Array.isArray(templates)) cfg.templates = templates;
+    if (Array.isArray(randomNames)) cfg.randomNames = randomNames;
+    if (fields && typeof fields === 'object') cfg.fields = fields;
+    cfg.updatedAt = new Date();
+    cfg.markModified('fields');
+    cfg.markModified('templates');
+    cfg.markModified('randomNames');
+    await cfg.save();
+    res.json({ ok: true, config: cfg });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
