@@ -3,29 +3,32 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Admin Panel — Full Control</title>
+  <title>Admin Panel — Visual Control</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
   <style>
     * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
-    body { background: #f3f6fa; color: #0f172a; margin: 0; padding: 24px; }
-    .container { max-width: 1080px; margin: 0 auto; }
-    header { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 18px; }
+    body { background: #f3f6fa; color: #0f172a; margin: 0; padding: 20px; }
+    .container { max-width: 1280px; margin: 0 auto; }
+    header { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 16px; }
     h1 { color: #005b96; margin: 0; font-size: 22px; }
     h2 { color: #0f172a; font-size: 16px; margin: 0 0 12px; }
-    .login-bar { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 14px; background: #fff; padding: 14px; border-radius: 10px; border: 1px solid #e2e8f0; }
-    input, textarea, select { padding: 9px 11px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 13px; color: #0f172a; }
-    input[type="text"], textarea { width: 100%; }
-    textarea { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }
+    h3 { color: #334155; font-size: 13px; margin: 0 0 10px; text-transform: uppercase; letter-spacing: 0.4px; }
+    .login-bar { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 14px; background: #fff; padding: 12px 14px; border-radius: 10px; border: 1px solid #e2e8f0; }
+    input, select { padding: 7px 10px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 13px; color: #0f172a; background: #fff; }
+    input[type="text"], input[type="number"], select { width: 100%; }
     button, .link-btn { padding: 8px 13px; border: none; border-radius: 6px; cursor: pointer; font-weight: 600; font-size: 13px; text-decoration: none; display: inline-block; }
     .btn-blue { background: #005b96; color: #fff; }
     .btn-blue:hover { background: #004675; }
     .btn-green { background: #16a34a; color: #fff; }
+    .btn-green:hover { background: #15803d; }
     .btn-red { background: #dc2626; color: #fff; }
     .btn-outline { background: #fff; color: #334155; border: 1px solid #cbd5e1; }
+    .btn-outline:hover { background: #f8fafc; }
     .btn-sm { padding: 5px 9px; font-size: 12px; }
     .tabs { display: flex; gap: 8px; margin-bottom: 16px; flex-wrap: wrap; }
     .tab-btn { background: #fff; color: #334155; border: 1px solid #cbd5e1; }
     .tab-btn.active { background: #005b96; color: #fff; border-color: #005b96; }
-    .card { background: #fff; border: 1px solid #e2e8f0; border-radius: 10px; padding: 18px; box-shadow: 0 2px 8px rgba(0,0,0,0.04); margin-bottom: 18px; }
+    .card { background: #fff; border: 1px solid #e2e8f0; border-radius: 10px; padding: 18px; box-shadow: 0 2px 8px rgba(0,0,0,0.04); margin-bottom: 16px; }
     .panel { display: none; }
     .panel.active { display: block; }
     table { width: 100%; border-collapse: collapse; }
@@ -34,20 +37,73 @@
     .status-pending { color: #b45309; font-weight: 700; }
     .status-approved, .status-active { color: #15803d; font-weight: 700; }
     .status-rejected, .status-none { color: #b91c1c; font-weight: 700; }
-    .field { margin-bottom: 14px; }
-    .field label { display: block; font-size: 12px; font-weight: 700; color: #334155; margin-bottom: 5px; }
-    .field small { display: block; color: #64748b; font-size: 11px; margin-top: 4px; }
     .msg { font-size: 13px; margin: 0 0 12px; min-height: 18px; }
     .msg.err { color: #b91c1c; }
     .msg.ok { color: #15803d; font-weight: 600; }
-    .actions { display: flex; gap: 6px; flex-wrap: wrap; }
+    .actions { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
     .table-wrap { overflow-x: auto; }
+
+    /* Visual Settings Grid */
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+    .country-list { display: flex; flex-direction: column; gap: 8px; margin-bottom: 12px; }
+    .country-item { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 8px 10px; border: 1px solid #e2e8f0; border-radius: 8px; background: #f8fafc; font-size: 13px; }
+    .country-add { display: flex; gap: 8px; flex-wrap: wrap; }
+    .country-add input { flex: 1; min-width: 140px; }
+
+    /* Visual PDF Builder */
+    .builder-layout { display: flex; gap: 18px; align-items: flex-start; }
+    .builder-left { width: 390px; flex-shrink: 0; max-height: 78vh; overflow-y: auto; padding-right: 4px; }
+    .builder-right { flex: 1; min-width: 0; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 12px; display: flex; flex-direction: column; align-items: center; overflow: auto; }
+    .field-card { border: 1px solid #e2e8f0; border-radius: 8px; padding: 10px; margin-bottom: 10px; background: #fff; }
+    .field-card.selected { border-color: #005b96; background: #f0f9ff; }
+    .field-card-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; gap: 6px; }
+    .field-card-row { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 6px; }
+    .field-card-row3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px; margin-bottom: 6px; }
+    .field-mini-label { display: block; font-size: 11px; font-weight: 600; color: #64748b; margin-bottom: 2px; }
+    .preview-bar { width: 100%; display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; font-size: 13px; font-weight: 600; }
+    .canvas-box { position: relative; background: #fff; box-shadow: 0 4px 16px rgba(0,0,0,0.12); display: inline-block; }
+    canvas { display: block; }
+    .drag-field {
+      position: absolute;
+      cursor: move;
+      user-select: none;
+      outline: 2px dashed #005b96;
+      background: rgba(0, 91, 150, 0.08);
+      color: #0f172a;
+      padding: 1px 4px;
+      border-radius: 3px;
+      white-space: pre;
+      font-family: Helvetica, Arial, sans-serif;
+      line-height: 1.2;
+    }
+    .drag-field.active { outline: 2px solid #dc2626; background: rgba(220, 38, 38, 0.08); }
+    .drag-field::before {
+      content: attr(data-label);
+      position: absolute;
+      top: -15px;
+      left: 0;
+      background: #005b96;
+      color: #fff;
+      font-size: 10px;
+      font-weight: 700;
+      padding: 1px 5px;
+      border-radius: 3px;
+      white-space: nowrap;
+    }
+    .drag-field.active::before { background: #dc2626; }
+    .save-bar { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-top: 12px; padding-top: 12px; border-top: 1px solid #e2e8f0; }
+
+    @media (max-width: 980px) {
+      .grid-2 { grid-template-columns: 1fr; }
+      .builder-layout { flex-direction: column; }
+      .builder-left { width: 100%; max-height: none; }
+    }
   </style>
 </head>
 <body>
   <div class="container">
     <header>
-      <h1>Admin Dashboard — Full Control</h1>
+      <h1>Admin Dashboard — Visual Control</h1>
       <div class="actions">
         <a href="/editor" class="link-btn btn-outline">Open Editor</a>
         <a href="/plans" class="link-btn btn-outline">View Plans</a>
@@ -55,7 +111,7 @@
     </header>
 
     <div class="login-bar">
-      <input type="password" id="adminPass" placeholder="Enter Admin Password" style="min-width:220px;" />
+      <input type="password" id="adminPass" placeholder="Enter Admin Password" style="width:220px;" />
       <button class="btn-blue" onclick="loadAll()">Login & Load All</button>
       <button class="btn-outline" onclick="clearSavedPass()">Clear Password</button>
     </div>
@@ -64,7 +120,7 @@
     <div class="tabs">
       <button class="tab-btn active" onclick="showTab('payments', this)">Payments (TXID)</button>
       <button class="tab-btn" onclick="showTab('users', this)">Users & Plans</button>
-      <button class="tab-btn" onclick="showTab('settings', this)">PDF & Site Settings</button>
+      <button class="tab-btn" onclick="showTab('settings', this)">PDF Builder & Countries</button>
     </div>
 
     <!-- Tab 1: Payments -->
@@ -111,38 +167,95 @@
       </div>
     </div>
 
-    <!-- Tab 3: Settings -->
-    <div id="tab-settings" class="panel card">
-      <h2>Global Site & PDF Editor Settings (Saved in MongoDB)</h2>
+    <!-- Tab 3: Visual No-Code PDF Builder & Country Manager -->
+    <div id="tab-settings" class="panel">
+      <!-- Top Row: Payment + Random Names & Country Manager -->
+      <div class="grid-2">
+        <div class="card">
+          <h3>General Settings</h3>
+          <div style="margin-bottom:10px;">
+            <span class="field-mini-label">Payment Number (bKash / Nagad)</span>
+            <input type="text" id="cfgPaymentNumber" placeholder="01XXXXXXXXX" />
+          </div>
+          <div>
+            <span class="field-mini-label">Random Manager Names (comma separated)</span>
+            <input type="text" id="cfgRandomNames" placeholder="Karim Badawi, Tariq Al Mansoor, Nadia Hassan" />
+          </div>
+        </div>
 
-      <div class="field">
-        <label>Payment Number (bKash / Nagad)</label>
-        <input type="text" id="cfgPaymentNumber" placeholder="01XXXXXXXXX" />
+        <div class="card">
+          <h3>Countries / PDF Documents</h3>
+          <div class="country-list" id="countryList"></div>
+          <div class="country-add">
+            <input type="text" id="newCountryName" placeholder="Country Name (e.g. Saudi)" />
+            <input type="text" id="newCountryUrl" placeholder="/templates/filename.pdf" />
+            <button class="btn-blue btn-sm" onclick="addCountry()">+ Add</button>
+          </div>
+          <small style="display:block;color:#64748b;margin-top:6px;">
+            Upload the blank PDF file into GitHub <code>public/templates/</code> first, then put its path above (e.g. <code>/templates/saudi.pdf</code>).
+          </small>
+        </div>
       </div>
 
-      <div class="field">
-        <label>Random Manager Names (comma separated)</label>
-        <input type="text" id="cfgRandomNames" placeholder="Karim Badawi, Tariq Al Mansoor, Nadia Hassan" />
-      </div>
+      <!-- Visual PDF Field Builder -->
+      <div class="card">
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:12px;">
+          <h2 style="margin:0;">Visual PDF Field Editor (Drag & Drop)</h2>
+          <div class="actions">
+            <button class="btn-blue btn-sm" onclick="addNewField()">+ Add New Field</button>
+            <button class="btn-green" onclick="saveConfig()">Save All Settings (Update All Users)</button>
+          </div>
+        </div>
 
-      <div class="field">
-        <label>Templates List (JSON array for Country dropdown)</label>
-        <textarea id="cfgTemplates" rows="5"></textarea>
-        <small>Example: [{"name":"Dubai","url":"/templates/Document%20editor.pdf"}]</small>
-      </div>
+        <div class="builder-layout">
+          <!-- Left: Field List -->
+          <div class="builder-left" id="fieldList"></div>
 
-      <div class="field">
-        <label>PDF Field Coordinates (JSON — paste directly from Editor → Copy Coords)</label>
-        <textarea id="cfgFields" rows="12"></textarea>
-        <small>You can paste either pure JSON or the full "const FIELDS = { ... };" output from Copy Coords.</small>
-      </div>
+          <!-- Right: Live PDF Canvas -->
+          <div class="builder-right">
+            <div class="preview-bar">
+              <div class="actions">
+                <span style="font-size:12px;color:#475569;">Preview:</span>
+                <select id="previewCountrySelect" style="width:auto;" onchange="loadAdminPdf(this.value)"></select>
+              </div>
+              <div class="actions">
+                <button class="btn-outline btn-sm" onclick="changePage(-1)">Prev</button>
+                <span id="pageLabel">Page 1 / 1</span>
+                <button class="btn-outline btn-sm" onclick="changePage(1)">Next</button>
+                <button class="btn-outline btn-sm" onclick="changeZoom(-0.15)">-</button>
+                <span id="zoomLabel">110%</span>
+                <button class="btn-outline btn-sm" onclick="changeZoom(0.15)">+</button>
+              </div>
+            </div>
 
-      <button class="btn-green" onclick="saveConfig()">Save All Settings</button>
+            <div class="canvas-box" id="canvasBox">
+              <canvas id="pdfCanvas"></canvas>
+            </div>
+            <small style="color:#64748b;margin-top:8px;">Drag any blue box on the PDF to position it. Then click <strong>Save All Settings</strong>.</small>
+          </div>
+        </div>
+
+        <div class="save-bar">
+          <span style="font-size:12px;color:#64748b;">Every change saved here is stored in MongoDB and applies to all users.</span>
+          <button class="btn-green" onclick="saveConfig()">Save All Settings</button>
+        </div>
+      </div>
     </div>
   </div>
 
   <script>
+    pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+
     const PASS_KEY = 'admin_pass_cache';
+    let templates = [];
+    let fields = {};
+    let selectedFieldKey = null;
+
+    let pdfDoc = null;
+    let currentPage = 1;
+    let totalPages = 0;
+    let pdfHeight = 842;
+    let scale = 1.1;
 
     window.addEventListener('DOMContentLoaded', () => {
       const saved = sessionStorage.getItem(PASS_KEY);
@@ -173,6 +286,7 @@
       document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
       document.getElementById('tab-' + name).classList.add('active');
       btn.classList.add('active');
+      if (name === 'settings' && pdfDoc) renderPage();
     }
 
     async function loadAll() {
@@ -275,31 +389,280 @@
       loadUsers();
     }
 
+    // Load config into visual controls
     async function loadConfig() {
       const res = await fetch('/api/admin/config', { headers: { 'x-admin-pass': getPass() } });
       if (!res.ok) return;
       const { config } = await res.json();
       document.getElementById('cfgPaymentNumber').value = config.paymentNumber || '';
       document.getElementById('cfgRandomNames').value = (config.randomNames || []).join(', ');
-      document.getElementById('cfgTemplates').value = JSON.stringify(config.templates || [], null, 2);
-      document.getElementById('cfgFields').value = JSON.stringify(config.fields || {}, null, 2);
+      templates = Array.isArray(config.templates) ? config.templates : [];
+      fields = (config.fields && typeof config.fields === 'object') ? config.fields : {};
+
+      renderCountries();
+      renderFieldList();
+      if (templates.length) {
+        await loadAdminPdf(templates[0].url);
+      }
+    }
+
+    // Country Manager
+    function renderCountries() {
+      const list = document.getElementById('countryList');
+      const select = document.getElementById('previewCountrySelect');
+
+      if (!templates.length) {
+        list.innerHTML = '<div style="font-size:12px;color:#64748b;">No countries added yet.</div>';
+        select.innerHTML = '';
+        return;
+      }
+
+      list.innerHTML = templates.map((t, i) => `
+        <div class="country-item">
+          <div>
+            <strong>${escapeHtml(t.name)}</strong><br>
+            <small style="color:#64748b;">${escapeHtml(t.url)}</small>
+          </div>
+          <div class="actions">
+            <button class="btn-outline btn-sm" onclick="loadAdminPdf('${escapeAttr(t.url)}'); document.getElementById('previewCountrySelect').value='${escapeAttr(t.url)}';">Preview</button>
+            <button class="btn-red btn-sm" onclick="deleteCountry(${i})">Delete</button>
+          </div>
+        </div>
+      `).join('');
+
+      select.innerHTML = templates.map(t => `<option value="${escapeAttr(t.url)}">${escapeHtml(t.name)}</option>`).join('');
+    }
+
+    function addCountry() {
+      const name = document.getElementById('newCountryName').value.trim();
+      const url = document.getElementById('newCountryUrl').value.trim();
+      if (!name || !url) return setMsg('Enter both country name and PDF path.', true);
+      templates.push({ name, url });
+      document.getElementById('newCountryName').value = '';
+      document.getElementById('newCountryUrl').value = '';
+      renderCountries();
+      loadAdminPdf(url);
+      setMsg(`Added "${name}". Click "Save All Settings" to publish.`, false);
+    }
+
+    function deleteCountry(idx) {
+      if (!confirm('Remove this country template?')) return;
+      templates.splice(idx, 1);
+      renderCountries();
+    }
+
+    // Field Builder
+    function addNewField() {
+      const label = prompt('New field label (e.g. Issue Date):');
+      if (!label || !label.trim()) return;
+      const baseKey = label.trim().toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '') || 'field';
+      let key = baseKey;
+      let n = 1;
+      while (fields[key]) key = `${baseKey}_${n++}`;
+
+      fields[key] = {
+        label: label.trim(),
+        type: 'text',
+        page: currentPage || 1,
+        x: 200,
+        y: 500,
+        size: 11,
+        whiteBg: false
+      };
+      selectedFieldKey = key;
+      renderFieldList();
+      renderOverlays();
+    }
+
+    function deleteField(key) {
+      if (!confirm(`Delete field "${fields[key].label}"?`)) return;
+      delete fields[key];
+      if (selectedFieldKey === key) selectedFieldKey = null;
+      renderFieldList();
+      renderOverlays();
+    }
+
+    function updateFieldProp(key, prop, value) {
+      if (!fields[key]) return;
+      fields[key][prop] = value;
+      if (prop === 'type' && value !== 'mirror') delete fields[key].source;
+      renderOverlays();
+      if (prop === 'type') renderFieldList();
+    }
+
+    function renderFieldList() {
+      const container = document.getElementById('fieldList');
+      const keys = Object.keys(fields);
+      if (!keys.length) {
+        container.innerHTML = '<div style="font-size:13px;color:#64748b;">No fields yet. Click "+ Add New Field".</div>';
+        return;
+      }
+
+      const sourceOptions = (excludeKey) => keys
+        .filter(k => k !== excludeKey)
+        .map(k => `<option value="${k}" ${fields[excludeKey].source === k ? 'selected' : ''}>${escapeHtml(fields[k].label || k)}</option>`)
+        .join('');
+
+      container.innerHTML = keys.map(key => {
+        const f = fields[key];
+        const fType = f.source ? 'mirror' : (f.type || 'text');
+        return `
+          <div class="field-card ${selectedFieldKey === key ? 'selected' : ''}" onclick="selectField('${key}')">
+            <div class="field-card-top">
+              <strong style="font-size:13px;color:#005b96;">${escapeHtml(f.label || key)}</strong>
+              <button class="btn-red btn-sm" onclick="event.stopPropagation(); deleteField('${key}')">Delete</button>
+            </div>
+            <div class="field-card-row">
+              <div>
+                <span class="field-mini-label">Label</span>
+                <input type="text" value="${escapeAttr(f.label || key)}" oninput="updateFieldProp('${key}', 'label', this.value)" />
+              </div>
+              <div>
+                <span class="field-mini-label">Field Type</span>
+                <select onchange="updateFieldProp('${key}', 'type', this.value)">
+                  <option value="text" ${fType === 'text' ? 'selected' : ''}>Text</option>
+                  <option value="textarea" ${fType === 'textarea' ? 'selected' : ''}>Multi-line</option>
+                  <option value="rand_license" ${fType === 'rand_license' ? 'selected' : ''}>Random License</option>
+                  <option value="rand_tax" ${fType === 'rand_tax' ? 'selected' : ''}>Random Tax</option>
+                  <option value="rand_name" ${fType === 'rand_name' ? 'selected' : ''}>Random Name</option>
+                  <option value="mirror" ${fType === 'mirror' ? 'selected' : ''}>Mirror Another</option>
+                </select>
+              </div>
+            </div>
+            ${fType === 'mirror' ? `
+              <div style="margin-bottom:6px;">
+                <span class="field-mini-label">Copy Value From</span>
+                <select onchange="updateFieldProp('${key}', 'source', this.value)">
+                  <option value="">-- Select source field --</option>
+                  ${sourceOptions(key)}
+                </select>
+              </div>
+            ` : ''}
+            <div class="field-card-row3">
+              <div>
+                <span class="field-mini-label">Page</span>
+                <input type="number" min="1" value="${f.page || 1}" oninput="updateFieldProp('${key}', 'page', parseInt(this.value,10)||1)" />
+              </div>
+              <div>
+                <span class="field-mini-label">Size</span>
+                <input type="number" min="6" max="72" value="${f.size || 11}" oninput="updateFieldProp('${key}', 'size', parseInt(this.value,10)||11)" />
+              </div>
+              <div>
+                <span class="field-mini-label">X / Y</span>
+                <div style="font-size:11px;padding-top:7px;color:#475569;" id="xy-${key}">${Math.round(f.x || 0)}, ${Math.round(f.y || 0)}</div>
+              </div>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function selectField(key) {
+      selectedFieldKey = key;
+      if (fields[key] && fields[key].page && fields[key].page !== currentPage) {
+        currentPage = fields[key].page;
+        renderPage();
+      }
+      renderFieldList();
+      renderOverlays();
+    }
+
+    // PDF Rendering & Dragging
+    async function loadAdminPdf(url) {
+      if (!url) return;
+      try {
+        const res = await fetch(url);
+        if (!res.ok) throw new Error(`Cannot load ${url} (HTTP ${res.status})`);
+        const bytes = await res.arrayBuffer();
+        pdfDoc = await pdfjsLib.getDocument({ data: bytes }).promise;
+        totalPages = pdfDoc.numPages;
+        currentPage = 1;
+        await renderPage();
+      } catch (err) {
+        setMsg(err.message, true);
+      }
+    }
+
+    async function renderPage() {
+      if (!pdfDoc) return;
+      const page = await pdfDoc.getPage(currentPage);
+      const baseVp = page.getViewport({ scale: 1 });
+      pdfHeight = baseVp.height;
+      const viewport = page.getViewport({ scale });
+      const canvas = document.getElementById('pdfCanvas');
+      const ctx = canvas.getContext('2d');
+      canvas.width = viewport.width;
+      canvas.height = viewport.height;
+      await page.render({ canvasContext: ctx, viewport }).promise;
+      document.getElementById('pageLabel').textContent = `Page ${currentPage} / ${totalPages}`;
+      document.getElementById('zoomLabel').textContent = `${Math.round(scale * 100)}%`;
+      renderOverlays();
+    }
+
+    function changePage(delta) {
+      const next = currentPage + delta;
+      if (next >= 1 && next <= totalPages) {
+        currentPage = next;
+        renderPage();
+      }
+    }
+
+    function changeZoom(delta) {
+      const next = Math.min(2.0, Math.max(0.5, +(scale + delta).toFixed(2)));
+      if (next !== scale) {
+        scale = next;
+        renderPage();
+      }
+    }
+
+    function renderOverlays() {
+      const box = document.getElementById('canvasBox');
+      box.querySelectorAll('.drag-field').forEach(el => el.remove());
+
+      Object.keys(fields).forEach(key => {
+        const f = fields[key];
+        if ((f.page || 1) !== currentPage) return;
+
+        const el = document.createElement('div');
+        el.className = 'drag-field' + (selectedFieldKey === key ? ' active' : '');
+        el.setAttribute('data-label', f.label || key);
+        el.textContent = `[${f.label || key}]`;
+        el.style.fontSize = ((f.size || 11) * scale) + 'px';
+        el.style.left = ((f.x || 0) * scale) + 'px';
+        el.style.top = ((pdfHeight - (f.y || 0) - (f.size || 11)) * scale) + 'px';
+
+        el.onmousedown = (ev) => {
+          ev.preventDefault();
+          ev.stopPropagation();
+          selectedFieldKey = key;
+          const startX = ev.clientX;
+          const startY = ev.clientY;
+          const origX = f.x || 0;
+          const origY = f.y || 0;
+
+          function onMove(m) {
+            f.x = Math.round(origX + (m.clientX - startX) / scale);
+            f.y = Math.round(origY - (m.clientY - startY) / scale);
+            el.style.left = (f.x * scale) + 'px';
+            el.style.top = ((pdfHeight - f.y - (f.size || 11)) * scale) + 'px';
+            const xy = document.getElementById(`xy-${key}`);
+            if (xy) xy.textContent = `${f.x}, ${f.y}`;
+          }
+          function onUp() {
+            window.removeEventListener('mousemove', onMove);
+            window.removeEventListener('mouseup', onUp);
+            renderFieldList();
+            renderOverlays();
+          }
+          window.addEventListener('mousemove', onMove);
+          window.addEventListener('mouseup', onUp);
+        };
+
+        box.appendChild(el);
+      });
     }
 
     async function saveConfig() {
-      let templates, fields;
-      try {
-        templates = JSON.parse(document.getElementById('cfgTemplates').value);
-      } catch {
-        return setMsg('Templates must be valid JSON array.', true);
-      }
-      try {
-        let rawFields = document.getElementById('cfgFields').value.trim();
-        rawFields = rawFields.replace(/^const\s+FIELDS\s*=\s*/, '').replace(/;\s*$/, '');
-        fields = JSON.parse(rawFields);
-      } catch {
-        return setMsg('Field Coordinates must be valid JSON.', true);
-      }
-
       const paymentNumber = document.getElementById('cfgPaymentNumber').value.trim();
       const randomNames = document.getElementById('cfgRandomNames').value
         .split(',')
@@ -313,7 +676,14 @@
       });
       const data = await res.json();
       if (!res.ok) return setMsg(data.error || 'Save failed', true);
-      setMsg('Settings saved to MongoDB!', false);
+      setMsg('Saved! All users will now see your updated countries, fields, and positions.', false);
+    }
+
+    function escapeHtml(s) {
+      return String(s).replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
+    }
+    function escapeAttr(s) {
+      return String(s).replace(/"/g, '&quot;').replace(/'/g, '&#39;');
     }
   </script>
 </body>
