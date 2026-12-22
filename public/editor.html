@@ -17,6 +17,9 @@
     .btn:hover { background: #004675; }
     .btn-outline { background: #fff; color: #334155; border: 1px solid #cbd5e1; }
     .btn-outline:hover { background: #f8fafc; }
+    .btn-active { background: #0f172a; color: #fff; border: 1px solid #0f172a; }
+    .btn-green { background: #16a34a; color: #fff; }
+    .btn-green:hover { background: #15803d; }
     .btn-sm { padding: 6px 10px; font-size: 12px; }
     .locked { max-width: 520px; margin: 60px auto; background: #fff; padding: 32px; border-radius: 12px; border: 1px solid #e2e8f0; text-align: center; }
 
@@ -40,10 +43,32 @@
     /* Right PDF Preview */
     .preview-area { flex: 1; background: #fff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 16px; display: flex; flex-direction: column; align-items: center; overflow: auto; }
     .preview-top { width: 100%; display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; gap: 10px; flex-wrap: wrap; }
-    .page-nav { display: flex; gap: 6px; align-items: center; font-size: 13px; font-weight: 600; }
+    .toolbar-group { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; font-size: 13px; font-weight: 600; }
     .canvas-box { position: relative; box-shadow: 0 4px 18px rgba(0,0,0,0.12); background: #fff; display: inline-block; }
     canvas { display: block; }
-    .overlay-text { position: absolute; white-space: pre; line-height: 1.2; color: #000; font-family: Helvetica, Arial, sans-serif; pointer-events: none; }
+    .overlay-group { position: absolute; pointer-events: none; }
+    .overlay-line { white-space: pre; line-height: 1.2; color: #000; font-family: Helvetica, Arial, sans-serif; }
+    .adjust-mode .overlay-group {
+      pointer-events: auto;
+      cursor: move;
+      user-select: none;
+      outline: 2px dashed #005b96;
+      background: rgba(0, 91, 150, 0.08);
+      border-radius: 3px;
+    }
+    .adjust-mode .overlay-group::before {
+      content: attr(data-label);
+      position: absolute;
+      top: -16px;
+      left: 0;
+      background: #005b96;
+      color: #fff;
+      font-size: 10px;
+      font-weight: 700;
+      padding: 1px 5px;
+      border-radius: 3px;
+      white-space: nowrap;
+    }
     .hint { font-size: 12px; color: #64748b; margin-top: 10px; text-align: center; }
     .err-box { color: #b91c1c; background: #fef2f2; border: 1px solid #fecaca; padding: 12px; border-radius: 8px; font-size: 13px; display: none; margin-bottom: 12px; width: 100%; }
 
@@ -145,17 +170,23 @@
       <!-- Right PDF Preview -->
       <div class="preview-area">
         <div class="err-box" id="errBox"></div>
+
         <div class="preview-top">
-          <div class="page-nav">
+          <div class="toolbar-group">
             <button class="btn btn-outline btn-sm" onclick="changePage(-1)">Prev</button>
             <span id="pageLabel">Page 1 / 1</span>
             <button class="btn btn-outline btn-sm" onclick="changePage(1)">Next</button>
-          </div>
-          <div class="page-nav">
-            <span>Zoom:</span>
+            <span style="margin-left:8px;">Zoom:</span>
             <button class="btn btn-outline btn-sm" onclick="changeZoom(-0.15)">-</button>
             <span id="zoomLabel">120%</span>
             <button class="btn btn-outline btn-sm" onclick="changeZoom(0.15)">+</button>
+          </div>
+
+          <div class="toolbar-group">
+            <button class="btn btn-outline btn-sm" id="adjustBtn" onclick="toggleAdjust()">Adjust Position</button>
+            <button class="btn btn-green btn-sm" id="savePosBtn" onclick="savePositions()" style="display:none;">Save Positions</button>
+            <button class="btn btn-outline btn-sm" id="copyPosBtn" onclick="copyPositions()" style="display:none;">Copy Coords</button>
+            <button class="btn btn-outline btn-sm" id="resetPosBtn" onclick="resetPositions()" style="display:none;">Reset</button>
           </div>
         </div>
 
@@ -163,8 +194,8 @@
           <canvas id="pdfCanvas"></canvas>
         </div>
 
-        <p class="hint">
-          Adjust <code>FIELDS</code> coordinates inside <code>public/editor.html</code> so each text lands exactly where you want on <strong>Document editor.pdf</strong>.
+        <p class="hint" id="hintText">
+          Click <strong>Adjust Position</strong> to drag any text field directly onto the exact spot on your PDF, then click <strong>Save Positions</strong>.
         </p>
       </div>
     </div>
@@ -173,19 +204,38 @@
   <script>
     pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
 
-    // Exact path to your uploaded PDF in public/templates/
     const TEMPLATE_URL = '/templates/Document%20editor.pdf';
+    const STORAGE_KEY = 'pdf_editor_field_positions_v1';
 
-    // Coordinate map (page: 1-based, x from left, y from bottom in PDF points)
-    const FIELDS = {
-      licenseNo:   { page: 1, x: 250, y: 650, size: 11, whiteBg: true },
-      companyName: { page: 1, x: 250, y: 605, size: 11, whiteBg: true },
-      companyType: { page: 1, x: 250, y: 560, size: 11, whiteBg: true },
-      taxNo:       { page: 1, x: 250, y: 515, size: 11, whiteBg: true },
-      address:     { page: 1, x: 250, y: 470, size: 10, lineHeight: 13, whiteBg: true },
-      managerName: { page: 1, x: 250, y: 390, size: 11, whiteBg: true },
-      phone:       { page: 1, x: 250, y: 345, size: 11, whiteBg: true }
+    const DEFAULT_FIELDS = {
+      licenseNo:   { label: 'License No', page: 1, x: 250, y: 650, size: 11, whiteBg: true },
+      companyName: { label: 'Company Name', page: 1, x: 250, y: 605, size: 11, whiteBg: true },
+      companyType: { label: 'Company Type', page: 1, x: 250, y: 560, size: 11, whiteBg: true },
+      taxNo:       { label: 'Tax Reg No', page: 1, x: 250, y: 515, size: 11, whiteBg: true },
+      address:     { label: 'Address', page: 1, x: 250, y: 470, size: 10, lineHeight: 13, whiteBg: true },
+      managerName: { label: 'Manager Name', page: 1, x: 250, y: 390, size: 11, whiteBg: true },
+      phone:       { label: 'Phone', page: 1, x: 250, y: 345, size: 11, whiteBg: true }
     };
+
+    function loadSavedFields() {
+      const copy = JSON.parse(JSON.stringify(DEFAULT_FIELDS));
+      try {
+        const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null');
+        if (saved && typeof saved === 'object') {
+          Object.keys(copy).forEach(k => {
+            if (saved[k]) {
+              if (typeof saved[k].x === 'number') copy[k].x = saved[k].x;
+              if (typeof saved[k].y === 'number') copy[k].y = saved[k].y;
+              if (typeof saved[k].page === 'number') copy[k].page = saved[k].page;
+            }
+          });
+        }
+      } catch (e) {}
+      return copy;
+    }
+
+    let FIELDS = loadSavedFields();
+    let adjustMode = false;
 
     const sampleNames = ['Karim Badawi', 'Tariq Al Mansoor', 'Nadia Hassan', 'Omar Farooq'];
     let rawPdfBytes = null;
@@ -260,6 +310,55 @@
       }
     }
 
+    function toggleAdjust() {
+      adjustMode = !adjustMode;
+      const box = document.getElementById('canvasBox');
+      const btn = document.getElementById('adjustBtn');
+      const hint = document.getElementById('hintText');
+
+      box.classList.toggle('adjust-mode', adjustMode);
+      btn.className = adjustMode ? 'btn btn-active btn-sm' : 'btn btn-outline btn-sm';
+      btn.textContent = adjustMode ? 'Done Adjusting' : 'Adjust Position';
+
+      document.getElementById('savePosBtn').style.display = adjustMode ? 'inline-block' : 'none';
+      document.getElementById('copyPosBtn').style.display = adjustMode ? 'inline-block' : 'none';
+      document.getElementById('resetPosBtn').style.display = adjustMode ? 'inline-block' : 'none';
+
+      hint.innerHTML = adjustMode
+        ? '<strong>Adjust Mode ON:</strong> Drag each blue-outlined box onto its exact spot on the PDF, then click <strong>Save Positions</strong>.'
+        : 'Click <strong>Adjust Position</strong> to drag any text field directly onto the exact spot on your PDF, then click <strong>Save Positions</strong>.';
+
+      updatePreview();
+    }
+
+    function savePositions() {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(FIELDS));
+      const hint = document.getElementById('hintText');
+      hint.innerHTML = '<strong style="color:#15803d;">Positions saved!</strong> Your custom placement will be remembered in this browser.';
+    }
+
+    function copyPositions() {
+      const clean = {};
+      Object.keys(FIELDS).forEach(k => {
+        const f = FIELDS[k];
+        clean[k] = { page: f.page, x: Math.round(f.x), y: Math.round(f.y), size: f.size, whiteBg: f.whiteBg };
+        if (f.lineHeight) clean[k].lineHeight = f.lineHeight;
+      });
+      const text = 'const FIELDS = ' + JSON.stringify(clean, null, 2) + ';';
+      navigator.clipboard.writeText(text).then(() => {
+        alert('Coordinates copied! You can paste them anywhere if needed.');
+      }).catch(() => {
+        prompt('Copy these coordinates:', text);
+      });
+    }
+
+    function resetPositions() {
+      if (!confirm('Reset all field positions to default?')) return;
+      localStorage.removeItem(STORAGE_KEY);
+      FIELDS = JSON.parse(JSON.stringify(DEFAULT_FIELDS));
+      updatePreview();
+    }
+
     function randomDigits(len) {
       let out = '';
       for (let i = 0; i < len; i++) out += Math.floor(Math.random() * 10);
@@ -306,30 +405,70 @@
 
     function updatePreview() {
       const box = document.getElementById('canvasBox');
-      box.querySelectorAll('.overlay-text').forEach(el => el.remove());
+      box.querySelectorAll('.overlay-group').forEach(el => el.remove());
 
       Object.keys(FIELDS).forEach(id => {
         const cfg = FIELDS[id];
         if (cfg.page !== currentPage) return;
-        const val = document.getElementById(id).value;
-        if (!val) return;
+
+        let val = document.getElementById(id).value;
+        if (!val) {
+          if (!adjustMode) return;
+          val = `[${cfg.label}]`;
+        }
+
+        const group = document.createElement('div');
+        group.className = 'overlay-group';
+        group.setAttribute('data-label', `${cfg.label} (x:${Math.round(cfg.x)}, y:${Math.round(cfg.y)})`);
+        group.style.left = (cfg.x * scale) + 'px';
+        group.style.top = ((pdfHeight - cfg.y - cfg.size) * scale) + 'px';
 
         const lines = val.split('\n');
         const lh = cfg.lineHeight || (cfg.size + 3);
-        lines.forEach((line, idx) => {
-          if (!line) return;
-          const el = document.createElement('div');
-          el.className = 'overlay-text';
-          el.textContent = line;
-          el.style.fontSize = (cfg.size * scale) + 'px';
-          el.style.left = (cfg.x * scale) + 'px';
-          el.style.top = ((pdfHeight - cfg.y + idx * lh - cfg.size) * scale) + 'px';
-          if (cfg.whiteBg) {
-            el.style.background = '#ffffff';
-            el.style.padding = '0 3px';
+        lines.forEach(line => {
+          const lineEl = document.createElement('div');
+          lineEl.className = 'overlay-line';
+          lineEl.textContent = line || ' ';
+          lineEl.style.fontSize = (cfg.size * scale) + 'px';
+          lineEl.style.height = (lh * scale) + 'px';
+          if (cfg.whiteBg && !adjustMode) {
+            lineEl.style.background = '#ffffff';
+            lineEl.style.padding = '0 3px';
           }
-          box.appendChild(el);
+          group.appendChild(lineEl);
         });
+
+        // Drag logic when Adjust Mode is ON
+        if (adjustMode) {
+          group.onmousedown = (ev) => {
+            ev.preventDefault();
+            ev.stopPropagation();
+            const startX = ev.clientX;
+            const startY = ev.clientY;
+            const origX = cfg.x;
+            const origY = cfg.y;
+
+            function onMove(m) {
+              const dx = (m.clientX - startX) / scale;
+              const dy = (m.clientY - startY) / scale;
+              cfg.x = Math.round(origX + dx);
+              cfg.y = Math.round(origY - dy);
+              group.style.left = (cfg.x * scale) + 'px';
+              group.style.top = ((pdfHeight - cfg.y - cfg.size) * scale) + 'px';
+              group.setAttribute('data-label', `${cfg.label} (x:${cfg.x}, y:${cfg.y})`);
+            }
+
+            function onUp() {
+              window.removeEventListener('mousemove', onMove);
+              window.removeEventListener('mouseup', onUp);
+            }
+
+            window.addEventListener('mousemove', onMove);
+            window.addEventListener('mouseup', onUp);
+          };
+        }
+
+        box.appendChild(group);
       });
     }
 
