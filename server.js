@@ -11,7 +11,8 @@ const MONGO_URI = process.env.MONGO_URI || '';
 const JWT_SECRET = process.env.SESSION_SECRET || 'dev-secret-change-this';
 const ADMIN_PASS = process.env.ADMIN_PASS || 'admin123';
 
-app.use(express.json({ limit: '2mb' }));
+// 15mb limit so desktop PDF uploads work cleanly
+app.use(express.json({ limit: '15mb' }));
 app.use(cookieParser());
 app.use(express.static(path.join(__dirname, 'public')));
 
@@ -28,16 +29,16 @@ const DEFAULT_CONFIG = {
   templates: [
     { name: 'Dubai', url: '/templates/Document%20editor.pdf' }
   ],
-  randomNames: ['Karim Badawi', 'Tariq Al Mansoor', 'Nadia Hassan', 'Omar Farooq'],
+  randomNames: ['Rania Al Falasi', 'Karim Badawi', 'Tariq Al Mansoor', 'Nadia Hassan', 'Omar Farooq'],
   fields: {
-    licenseNo:   { label: 'License No', page: 1, x: 250, y: 650, size: 11, whiteBg: false },
-    companyName: { label: 'Company Name', page: 1, x: 250, y: 605, size: 11, whiteBg: false },
-    companyType: { label: 'Company Type', page: 1, x: 250, y: 560, size: 11, whiteBg: false },
-    taxNo:       { label: 'Tax Reg No', page: 1, x: 250, y: 515, size: 11, whiteBg: false },
-    address:     { label: 'Address', page: 1, x: 250, y: 470, size: 10, lineHeight: 13, whiteBg: false },
-    managerName: { label: 'Manager Name', page: 1, x: 250, y: 390, size: 11, whiteBg: false },
+    licenseNo:   { label: 'License No', type: 'rand_license', page: 1, x: 250, y: 650, size: 11, whiteBg: false },
+    companyName: { label: 'Company Name', type: 'text', page: 1, x: 250, y: 605, size: 11, whiteBg: false },
+    companyType: { label: 'Company Type', type: 'text', page: 1, x: 250, y: 560, size: 11, whiteBg: false },
+    taxNo:       { label: 'Tax Reg No', type: 'rand_tax', page: 1, x: 250, y: 515, size: 11, whiteBg: false },
+    address:     { label: 'Address', type: 'textarea', page: 1, x: 250, y: 470, size: 10, lineHeight: 13, whiteBg: false },
+    managerName: { label: 'Manager Name', type: 'rand_name', page: 1, x: 250, y: 390, size: 11, whiteBg: false },
     activities:  { label: 'Activities', source: 'companyType', page: 1, x: 250, y: 345, size: 10, lineHeight: 13, whiteBg: false },
-    phone:       { label: 'Phone', page: 1, x: 250, y: 295, size: 11, whiteBg: false }
+    phone:       { label: 'Phone', type: 'text', page: 1, x: 250, y: 295, size: 11, whiteBg: false }
   }
 };
 
@@ -71,9 +72,19 @@ const siteConfigSchema = new mongoose.Schema({
   updatedAt: { type: Date, default: Date.now }
 });
 
+// Stored PDF templates in MongoDB (persists across Render restarts)
+const templateFileSchema = new mongoose.Schema({
+  name: { type: String, required: true },
+  filename: { type: String, required: true },
+  contentType: { type: String, default: 'application/pdf' },
+  data: { type: Buffer, required: true },
+  createdAt: { type: Date, default: Date.now }
+});
+
 const User = mongoose.model('User', userSchema);
 const Payment = mongoose.model('Payment', paymentSchema);
 const SiteConfig = mongoose.model('SiteConfig', siteConfigSchema);
+const TemplateFile = mongoose.model('TemplateFile', templateFileSchema);
 
 const PLANS = {
   weekly: { name: 'Weekly', amount: 200, days: 5 },
@@ -89,7 +100,7 @@ async function getOrCreateConfig() {
   return cfg;
 }
 
-// Live Active Users tracker (keeps users who pinged in last 60 seconds)
+// Live Active Users tracker (last 60 seconds)
 const activeUsers = new Map();
 
 app.post('/api/heartbeat', (req, res) => {
@@ -119,8 +130,21 @@ app.get('/api/config', async (req, res) => {
       randomNames: cfg.randomNames,
       fields: cfg.fields
     });
-  } catch (err) {
+  } catch {
     res.json(DEFAULT_CONFIG);
+  }
+});
+
+// Serve uploaded PDF template from MongoDB
+app.get('/api/templates/:id', async (req, res) => {
+  try {
+    const doc = await TemplateFile.findById(req.params.id);
+    if (!doc) return res.status(404).send('Template not found');
+    res.setHeader('Content-Type', doc.contentType || 'application/pdf');
+    res.setHeader('Content-Disposition', `inline; filename="${doc.filename}"`);
+    res.send(doc.data);
+  } catch {
+    res.status(404).send('Template not found');
   }
 });
 
@@ -132,7 +156,6 @@ async function requireAuth(req, res, next) {
     const decoded = jwt.verify(token, JWT_SECRET);
     const user = await User.findById(decoded.id).select('-passwordHash');
     if (!user) return res.status(401).json({ error: 'User not found' });
-    // Auto-expire check
     if (user.planStatus === 'active' && user.expiryDate && user.expiryDate < new Date()) {
       user.planStatus = 'none';
       user.plan = null;
@@ -300,6 +323,40 @@ app.post('/api/admin/users/:id/revoke', requireAdmin, async (req, res) => {
     user.expiryDate = null;
     await user.save();
     res.json({ ok: true, user });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Admin: Upload PDF directly from desktop
+app.post('/api/admin/upload-template', requireAdmin, async (req, res) => {
+  try {
+    const { name, filename, base64 } = req.body;
+    if (!name || !base64) {
+      return res.status(400).json({ error: 'Country name and PDF file are required' });
+    }
+    const cleanBase64 = base64.includes(',') ? base64.split(',')[1] : base64;
+    const buffer = Buffer.from(cleanBase64, 'base64');
+
+    const doc = await TemplateFile.create({
+      name: name.trim(),
+      filename: filename || 'template.pdf',
+      contentType: 'application/pdf',
+      data: buffer
+    });
+
+    const url = `/api/templates/${doc._id}`;
+    const cfg = await getOrCreateConfig();
+    cfg.templates.push({ name: name.trim(), url, fileId: String(doc._id) });
+    cfg.markModified('templates');
+    cfg.updatedAt = new Date();
+    await cfg.save();
+
+    res.json({
+      ok: true,
+      template: { name: name.trim(), url, fileId: String(doc._id) },
+      templates: cfg.templates
+    });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
