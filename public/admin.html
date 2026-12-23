@@ -19,6 +19,7 @@
     button, .link-btn { padding: 8px 13px; border: none; border-radius: 6px; cursor: pointer; font-weight: 600; font-size: 13px; text-decoration: none; display: inline-block; }
     .btn-blue { background: #005b96; color: #fff; }
     .btn-blue:hover { background: #004675; }
+    .btn-blue:disabled { opacity: 0.6; cursor: not-allowed; }
     .btn-green { background: #16a34a; color: #fff; }
     .btn-green:hover { background: #15803d; }
     .btn-red { background: #dc2626; color: #fff; }
@@ -47,8 +48,9 @@
     .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
     .country-list { display: flex; flex-direction: column; gap: 8px; margin-bottom: 12px; }
     .country-item { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 8px 10px; border: 1px solid #e2e8f0; border-radius: 8px; background: #f8fafc; font-size: 13px; }
-    .country-add { display: flex; gap: 8px; flex-wrap: wrap; }
-    .country-add input { flex: 1; min-width: 140px; }
+    .country-add { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+    .country-add input[type="text"] { flex: 1; min-width: 140px; }
+    .country-add input[type="file"] { flex: 1; min-width: 170px; padding: 6px; }
 
     /* Visual PDF Builder */
     .builder-layout { display: flex; gap: 18px; align-items: flex-start; }
@@ -188,11 +190,11 @@
           <div class="country-list" id="countryList"></div>
           <div class="country-add">
             <input type="text" id="newCountryName" placeholder="Country Name (e.g. Saudi)" />
-            <input type="text" id="newCountryUrl" placeholder="/templates/filename.pdf" />
-            <button class="btn-blue btn-sm" onclick="addCountry()">+ Add</button>
+            <input type="file" id="newCountryFile" accept="application/pdf" />
+            <button class="btn-blue btn-sm" id="uploadCountryBtn" onclick="addCountry()">Upload & Add</button>
           </div>
           <small style="display:block;color:#64748b;margin-top:6px;">
-            Upload the blank PDF file into GitHub <code>public/templates/</code> first, then put its path above (e.g. <code>/templates/saudi.pdf</code>).
+            Choose a PDF directly from your desktop (max ~11 MB). It saves permanently to MongoDB for all users.
           </small>
         </div>
       </div>
@@ -387,7 +389,6 @@
       loadUsers();
     }
 
-    // Automatically ensure License, Tax & Manager fields have Randomize types set
     function autoTagRandomFields() {
       Object.keys(fields).forEach(key => {
         const f = fields[key];
@@ -406,7 +407,7 @@
       autoTagRandomFields();
       renderFieldList();
       renderOverlays();
-      setMsg('Auto-Randomize enabled for License, Tax & Manager fields! Now click "Save All Settings".', false);
+      setMsg('Auto-Randomize enabled! Click "Save All Settings" to apply.', false);
     }
 
     function getTypeBadge(type) {
@@ -459,20 +460,55 @@
       select.innerHTML = templates.map(t => `<option value="${escapeAttr(t.url)}">${escapeHtml(t.name)}</option>`).join('');
     }
 
-    function addCountry() {
+    // Upload PDF directly from desktop to MongoDB
+    async function addCountry() {
       const name = document.getElementById('newCountryName').value.trim();
-      const url = document.getElementById('newCountryUrl').value.trim();
-      if (!name || !url) return setMsg('Enter both country name and PDF path.', true);
-      templates.push({ name, url });
-      document.getElementById('newCountryName').value = '';
-      document.getElementById('newCountryUrl').value = '';
-      renderCountries();
-      loadAdminPdf(url);
-      setMsg(`Added "${name}". Click "Save All Settings" to publish.`, false);
+      const fileInput = document.getElementById('newCountryFile');
+      const file = fileInput.files[0];
+      const btn = document.getElementById('uploadCountryBtn');
+
+      if (!name) return setMsg('Please enter a country name.', true);
+      if (!file) return setMsg('Please choose a PDF file from your desktop.', true);
+      if (file.type !== 'application/pdf') return setMsg('Only PDF files are allowed.', true);
+      if (file.size > 11 * 1024 * 1024) return setMsg('PDF file must be smaller than 11 MB.', true);
+
+      btn.disabled = true;
+      btn.textContent = 'Uploading...';
+      setMsg('Uploading PDF to database...', false);
+
+      try {
+        const base64 = await new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(reader.result);
+          reader.onerror = () => reject(new Error('Could not read the selected file.'));
+          reader.readAsDataURL(file);
+        });
+
+        const res = await fetch('/api/admin/upload-template', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'x-admin-pass': getPass() },
+          body: JSON.stringify({ name, filename: file.name, base64 })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Upload failed');
+
+        templates = data.templates;
+        document.getElementById('newCountryName').value = '';
+        fileInput.value = '';
+        renderCountries();
+        document.getElementById('previewCountrySelect').value = data.template.url;
+        await loadAdminPdf(data.template.url);
+        setMsg(`Uploaded "${name}"! It is now available for all users.`, false);
+      } catch (err) {
+        setMsg(err.message, true);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Upload & Add';
+      }
     }
 
     function deleteCountry(idx) {
-      if (!confirm('Remove this country template?')) return;
+      if (!confirm('Remove this country template? Click "Save All Settings" after deleting.')) return;
       templates.splice(idx, 1);
       renderCountries();
     }
@@ -700,7 +736,7 @@
       });
       const data = await res.json();
       if (!res.ok) return setMsg(data.error || 'Save failed', true);
-      setMsg('Saved! All users will now see your updated positions & Auto-Randomized fields.', false);
+      setMsg('Saved! All users will now see your updated countries, positions & fields.', false);
     }
 
     function escapeHtml(s) {
