@@ -48,6 +48,7 @@
     .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
     .country-list { display: flex; flex-direction: column; gap: 8px; margin-bottom: 12px; }
     .country-item { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 8px 10px; border: 1px solid #e2e8f0; border-radius: 8px; background: #f8fafc; font-size: 13px; }
+    .country-item.active-country { border-color: #005b96; background: #eff6ff; }
     .country-add { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
     .country-add input[type="text"] { flex: 1; min-width: 140px; }
     .country-add input[type="file"] { flex: 1; min-width: 170px; padding: 6px; }
@@ -194,16 +195,16 @@
             <button class="btn-blue btn-sm" id="uploadCountryBtn" onclick="addCountry()">Upload & Add</button>
           </div>
           <small style="display:block;color:#64748b;margin-top:6px;">
-            Choose a PDF directly from your desktop (max ~11 MB). It saves permanently to MongoDB for all users.
+            Every new PDF starts with its own empty field list so old fields never mix into it.
           </small>
         </div>
       </div>
 
       <div class="card">
         <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:12px;">
-          <h2 style="margin:0;">Visual PDF Field Editor (Drag & Drop)</h2>
+          <h2 style="margin:0;">Visual PDF Field Editor — <span id="editingCountryTitle" style="color:#005b96;">Select a country</span></h2>
           <div class="actions">
-            <button class="btn-outline btn-sm" onclick="enableDefaultRandoms()">Enable Auto-Randomize</button>
+            <button class="btn-outline btn-sm" onclick="enableDefaultRandoms()">Auto-Tag Randoms</button>
             <button class="btn-blue btn-sm" onclick="addNewField()">+ Add New Field</button>
             <button class="btn-green" onclick="saveConfig()">Save All Settings (Update All Users)</button>
           </div>
@@ -215,8 +216,8 @@
           <div class="builder-right">
             <div class="preview-bar">
               <div class="actions">
-                <span style="font-size:12px;color:#475569;">Preview:</span>
-                <select id="previewCountrySelect" style="width:auto;" onchange="loadAdminPdf(this.value)"></select>
+                <span style="font-size:12px;color:#475569;">Editing Country:</span>
+                <select id="previewCountrySelect" style="width:auto;" onchange="selectCountry(parseInt(this.value, 10))"></select>
               </div>
               <div class="actions">
                 <button class="btn-outline btn-sm" onclick="changePage(-1)">Prev</button>
@@ -231,7 +232,7 @@
             <div class="canvas-box" id="canvasBox">
               <canvas id="pdfCanvas"></canvas>
             </div>
-            <small style="color:#64748b;margin-top:8px;">Drag any blue box on the PDF to position it. Then click <strong>Save All Settings</strong>.</small>
+            <small style="color:#64748b;margin-top:8px;">Each country stores its own separate fields. Drag any blue box to position it, then click <strong>Save All Settings</strong>.</small>
           </div>
         </div>
 
@@ -248,6 +249,7 @@
 
     const PASS_KEY = 'admin_pass_cache';
     let templates = [];
+    let currentTemplateIdx = 0;
     let fields = {};
     let selectedFieldKey = null;
 
@@ -287,6 +289,12 @@
       document.getElementById('tab-' + name).classList.add('active');
       btn.classList.add('active');
       if (name === 'settings' && pdfDoc) renderPage();
+    }
+
+    function syncActiveTemplateFields() {
+      if (templates[currentTemplateIdx]) {
+        templates[currentTemplateIdx].fields = fields;
+      }
     }
 
     async function loadAll() {
@@ -405,9 +413,10 @@
 
     function enableDefaultRandoms() {
       autoTagRandomFields();
+      syncActiveTemplateFields();
       renderFieldList();
       renderOverlays();
-      setMsg('Auto-Randomize enabled! Click "Save All Settings" to apply.', false);
+      setMsg('Auto-Randomize tagged for this country! Click "Save All Settings" to apply.', false);
     }
 
     function getTypeBadge(type) {
@@ -423,15 +432,40 @@
       const { config } = await res.json();
       document.getElementById('cfgPaymentNumber').value = config.paymentNumber || '';
       document.getElementById('cfgRandomNames').value = (config.randomNames || ['Rania Al Falasi', 'Karim Badawi', 'Tariq Al Mansoor', 'Nadia Hassan']).join(', ');
-      templates = Array.isArray(config.templates) ? config.templates : [];
-      fields = (config.fields && typeof config.fields === 'object') ? config.fields : {};
 
-      autoTagRandomFields();
+      templates = Array.isArray(config.templates) ? config.templates : [];
+      templates = templates.map((t, i) => ({
+        ...t,
+        fields: (t.fields && typeof t.fields === 'object')
+          ? t.fields
+          : (i === 0 && config.fields && typeof config.fields === 'object' ? config.fields : {})
+      }));
+
+      currentTemplateIdx = 0;
+      if (templates.length) {
+        await selectCountry(0, false);
+      } else {
+        fields = {};
+        renderCountries();
+        renderFieldList();
+      }
+    }
+
+    async function selectCountry(idx, saveCurrent = true) {
+      if (saveCurrent) syncActiveTemplateFields();
+      if (!templates[idx]) return;
+
+      currentTemplateIdx = idx;
+      if (!templates[idx].fields || typeof templates[idx].fields !== 'object') {
+        templates[idx].fields = {};
+      }
+      fields = templates[idx].fields;
+      selectedFieldKey = null;
+
+      document.getElementById('editingCountryTitle').textContent = templates[idx].name;
       renderCountries();
       renderFieldList();
-      if (templates.length) {
-        await loadAdminPdf(templates[0].url);
-      }
+      await loadAdminPdf(templates[idx].url);
     }
 
     function renderCountries() {
@@ -441,27 +475,35 @@
       if (!templates.length) {
         list.innerHTML = '<div style="font-size:12px;color:#64748b;">No countries added yet.</div>';
         select.innerHTML = '';
+        document.getElementById('editingCountryTitle').textContent = 'None';
         return;
       }
 
-      list.innerHTML = templates.map((t, i) => `
-        <div class="country-item">
-          <div>
-            <strong>${escapeHtml(t.name)}</strong><br>
-            <small style="color:#64748b;">${escapeHtml(t.url)}</small>
+      list.innerHTML = templates.map((t, i) => {
+        const count = t.fields ? Object.keys(t.fields).length : 0;
+        const activeCls = i === currentTemplateIdx ? 'active-country' : '';
+        return `
+          <div class="country-item ${activeCls}">
+            <div>
+              <strong>${escapeHtml(t.name)}</strong> <span class="badge">${count} fields</span><br>
+              <small style="color:#64748b;">${escapeHtml(t.url)}</small>
+            </div>
+            <div class="actions">
+              <button class="btn-outline btn-sm" onclick="selectCountry(${i})">Edit Fields</button>
+              <button class="btn-red btn-sm" onclick="deleteCountry(${i})">Delete</button>
+            </div>
           </div>
-          <div class="actions">
-            <button class="btn-outline btn-sm" onclick="loadAdminPdf('${escapeAttr(t.url)}'); document.getElementById('previewCountrySelect').value='${escapeAttr(t.url)}';">Preview</button>
-            <button class="btn-red btn-sm" onclick="deleteCountry(${i})">Delete</button>
-          </div>
-        </div>
-      `).join('');
+        `;
+      }).join('');
 
-      select.innerHTML = templates.map(t => `<option value="${escapeAttr(t.url)}">${escapeHtml(t.name)}</option>`).join('');
+      select.innerHTML = templates.map((t, i) =>
+        `<option value="${i}" ${i === currentTemplateIdx ? 'selected' : ''}>${escapeHtml(t.name)}</option>`
+      ).join('');
     }
 
-    // Upload PDF directly from desktop to MongoDB
+    // Upload PDF directly from desktop — ALWAYS starts with empty fields: {}
     async function addCountry() {
+      syncActiveTemplateFields();
       const name = document.getElementById('newCountryName').value.trim();
       const fileInput = document.getElementById('newCountryFile');
       const file = fileInput.files[0];
@@ -492,13 +534,13 @@
         const data = await res.json();
         if (!res.ok) throw new Error(data.error || 'Upload failed');
 
-        templates = data.templates;
+        // Keep any unsaved edits on existing templates, append new empty-fields template
+        templates.push({ ...data.template, fields: {} });
         document.getElementById('newCountryName').value = '';
         fileInput.value = '';
-        renderCountries();
-        document.getElementById('previewCountrySelect').value = data.template.url;
-        await loadAdminPdf(data.template.url);
-        setMsg(`Uploaded "${name}"! It is now available for all users.`, false);
+
+        await selectCountry(templates.length - 1, false);
+        setMsg(`Uploaded "${name}" with a fresh blank field list! Add fields for this PDF and click "Save All Settings".`, false);
       } catch (err) {
         setMsg(err.message, true);
       } finally {
@@ -507,14 +549,25 @@
       }
     }
 
-    function deleteCountry(idx) {
+    async function deleteCountry(idx) {
       if (!confirm('Remove this country template? Click "Save All Settings" after deleting.')) return;
       templates.splice(idx, 1);
-      renderCountries();
+      if (templates.length) {
+        const nextIdx = Math.min(idx, templates.length - 1);
+        await selectCountry(nextIdx, false);
+      } else {
+        currentTemplateIdx = 0;
+        fields = {};
+        renderCountries();
+        renderFieldList();
+        const box = document.getElementById('canvasBox');
+        box.querySelectorAll('.drag-field').forEach(el => el.remove());
+      }
     }
 
     function addNewField() {
-      const label = prompt('New field label (e.g. Issue Date):');
+      if (!templates[currentTemplateIdx]) return setMsg('Add or select a country first.', true);
+      const label = prompt(`New field label for ${templates[currentTemplateIdx].name} (e.g. Issue Date):`);
       if (!label || !label.trim()) return;
       const baseKey = label.trim().toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '') || 'field';
       let key = baseKey;
@@ -531,6 +584,8 @@
         whiteBg: false
       };
       selectedFieldKey = key;
+      syncActiveTemplateFields();
+      renderCountries();
       renderFieldList();
       renderOverlays();
     }
@@ -539,6 +594,8 @@
       if (!confirm(`Delete field "${fields[key].label}"?`)) return;
       delete fields[key];
       if (selectedFieldKey === key) selectedFieldKey = null;
+      syncActiveTemplateFields();
+      renderCountries();
       renderFieldList();
       renderOverlays();
     }
@@ -547,6 +604,7 @@
       if (!fields[key]) return;
       fields[key][prop] = value;
       if (prop === 'type' && value !== 'mirror') delete fields[key].source;
+      syncActiveTemplateFields();
       renderOverlays();
       if (prop === 'type' || prop === 'label') renderFieldList();
     }
@@ -555,7 +613,7 @@
       const container = document.getElementById('fieldList');
       const keys = Object.keys(fields);
       if (!keys.length) {
-        container.innerHTML = '<div style="font-size:13px;color:#64748b;">No fields yet. Click "+ Add New Field".</div>';
+        container.innerHTML = '<div style="font-size:13px;color:#64748b;padding:12px;border:1px dashed #cbd5e1;border-radius:8px;">No fields for this country yet. Click <strong>"+ Add New Field"</strong> to create fields specifically for this PDF.</div>';
         return;
       }
 
@@ -711,6 +769,7 @@
           function onUp() {
             window.removeEventListener('mousemove', onMove);
             window.removeEventListener('mouseup', onUp);
+            syncActiveTemplateFields();
             renderFieldList();
             renderOverlays();
           }
@@ -723,6 +782,7 @@
     }
 
     async function saveConfig() {
+      syncActiveTemplateFields();
       const paymentNumber = document.getElementById('cfgPaymentNumber').value.trim();
       const randomNames = document.getElementById('cfgRandomNames').value
         .split(',')
@@ -732,11 +792,16 @@
       const res = await fetch('/api/admin/config', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'x-admin-pass': getPass() },
-        body: JSON.stringify({ paymentNumber, templates, randomNames, fields })
+        body: JSON.stringify({
+          paymentNumber,
+          templates,
+          randomNames,
+          fields: (templates[0] && templates[0].fields) ? templates[0].fields : {}
+        })
       });
       const data = await res.json();
       if (!res.ok) return setMsg(data.error || 'Save failed', true);
-      setMsg('Saved! All users will now see your updated countries, positions & fields.', false);
+      setMsg('Saved! All countries and their individual fields are updated for all users.', false);
     }
 
     function escapeHtml(s) {
