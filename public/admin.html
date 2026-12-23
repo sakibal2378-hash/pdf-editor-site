@@ -424,7 +424,10 @@
     function getTypeBadge(type) {
       if (type === 'rand_license') return '<span class="badge">Last 7 digits random</span>';
       if (type === 'rand_tax') return '<span class="badge">Last 5 digits random</span>';
+      if (type === 'rand_tax15') return '<span class="badge">15 digits (last 7 random)</span>';
       if (type === 'rand_name') return '<span class="badge">Random</span>';
+      if (type === 'rand_date_year') return '<span class="badge">Random Year</span>';
+      if (type === 'rand_date_md') return '<span class="badge">Random Month/Date</span>';
       return '';
     }
 
@@ -653,7 +656,10 @@
                   <option value="textarea" ${fType === 'textarea' ? 'selected' : ''}>Multi-line</option>
                   <option value="rand_license" ${fType === 'rand_license' ? 'selected' : ''}>Random License (7 digits)</option>
                   <option value="rand_tax" ${fType === 'rand_tax' ? 'selected' : ''}>Random Tax (5 digits)</option>
+                  <option value="rand_tax15" ${fType === 'rand_tax15' ? 'selected' : ''}>Random Tax ID (15 digits, last 7)</option>
                   <option value="rand_name" ${fType === 'rand_name' ? 'selected' : ''}>Random Name</option>
+                  <option value="rand_date_year" ${fType === 'rand_date_year' ? 'selected' : ''}>Random Date (Year only)</option>
+                  <option value="rand_date_md" ${fType === 'rand_date_md' ? 'selected' : ''}>Random Date (Month & Date)</option>
                   <option value="mirror" ${fType === 'mirror' ? 'selected' : ''}>Mirror Another</option>
                 </select>
               </div>
