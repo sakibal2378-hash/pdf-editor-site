@@ -23,23 +23,25 @@ if (MONGO_URI) {
     .catch(err => console.error('MongoDB error:', err));
 }
 
-// Default global config
+const DEFAULT_DUBAI_FIELDS = {
+  licenseNo:   { label: 'License No', type: 'rand_license', page: 1, x: 250, y: 650, size: 11, whiteBg: false },
+  companyName: { label: 'Company Name', type: 'text', page: 1, x: 250, y: 605, size: 11, whiteBg: false },
+  companyType: { label: 'Company Type', type: 'text', page: 1, x: 250, y: 560, size: 11, whiteBg: false },
+  taxNo:       { label: 'Tax Reg No', type: 'rand_tax', page: 1, x: 250, y: 515, size: 11, whiteBg: false },
+  address:     { label: 'Address', type: 'textarea', page: 1, x: 250, y: 470, size: 10, lineHeight: 13, whiteBg: false },
+  managerName: { label: 'Manager Name', type: 'rand_name', page: 1, x: 250, y: 390, size: 11, whiteBg: false },
+  activities:  { label: 'Activities', source: 'companyType', page: 1, x: 250, y: 345, size: 10, lineHeight: 13, whiteBg: false },
+  phone:       { label: 'Phone', type: 'text', page: 1, x: 250, y: 295, size: 11, whiteBg: false }
+};
+
+// Default global config (per-country fields stored inside each template)
 const DEFAULT_CONFIG = {
   paymentNumber: '01XXXXXXXXX',
   templates: [
-    { name: 'Dubai', url: '/templates/Document%20editor.pdf' }
+    { name: 'Dubai', url: '/templates/Document%20editor.pdf', fields: DEFAULT_DUBAI_FIELDS }
   ],
   randomNames: ['Rania Al Falasi', 'Karim Badawi', 'Tariq Al Mansoor', 'Nadia Hassan', 'Omar Farooq'],
-  fields: {
-    licenseNo:   { label: 'License No', type: 'rand_license', page: 1, x: 250, y: 650, size: 11, whiteBg: false },
-    companyName: { label: 'Company Name', type: 'text', page: 1, x: 250, y: 605, size: 11, whiteBg: false },
-    companyType: { label: 'Company Type', type: 'text', page: 1, x: 250, y: 560, size: 11, whiteBg: false },
-    taxNo:       { label: 'Tax Reg No', type: 'rand_tax', page: 1, x: 250, y: 515, size: 11, whiteBg: false },
-    address:     { label: 'Address', type: 'textarea', page: 1, x: 250, y: 470, size: 10, lineHeight: 13, whiteBg: false },
-    managerName: { label: 'Manager Name', type: 'rand_name', page: 1, x: 250, y: 390, size: 11, whiteBg: false },
-    activities:  { label: 'Activities', source: 'companyType', page: 1, x: 250, y: 345, size: 10, lineHeight: 13, whiteBg: false },
-    phone:       { label: 'Phone', type: 'text', page: 1, x: 250, y: 295, size: 11, whiteBg: false }
-  }
+  fields: DEFAULT_DUBAI_FIELDS
 };
 
 // Schemas
@@ -96,6 +98,24 @@ async function getOrCreateConfig() {
   let cfg = await SiteConfig.findOne({ key: 'main' });
   if (!cfg) {
     cfg = await SiteConfig.create({ key: 'main', ...DEFAULT_CONFIG });
+  }
+  // Ensure every template has its own fields object (one-time migration for legacy first template)
+  if (Array.isArray(cfg.templates) && cfg.templates.length) {
+    let changed = false;
+    cfg.templates = cfg.templates.map((t, idx) => {
+      if (!t.fields || typeof t.fields !== 'object') {
+        changed = true;
+        return {
+          ...t,
+          fields: idx === 0 && cfg.fields && typeof cfg.fields === 'object' ? cfg.fields : {}
+        };
+      }
+      return t;
+    });
+    if (changed) {
+      cfg.markModified('templates');
+      await cfg.save();
+    }
   }
   return cfg;
 }
@@ -328,7 +348,7 @@ app.post('/api/admin/users/:id/revoke', requireAdmin, async (req, res) => {
   }
 });
 
-// Admin: Upload PDF directly from desktop
+// Admin: Upload PDF directly from desktop (starts with EMPTY fields: {})
 app.post('/api/admin/upload-template', requireAdmin, async (req, res) => {
   try {
     const { name, filename, base64 } = req.body;
@@ -346,15 +366,22 @@ app.post('/api/admin/upload-template', requireAdmin, async (req, res) => {
     });
 
     const url = `/api/templates/${doc._id}`;
+    const newTemplate = {
+      name: name.trim(),
+      url,
+      fileId: String(doc._id),
+      fields: {} // Fresh empty fields for this new PDF
+    };
+
     const cfg = await getOrCreateConfig();
-    cfg.templates.push({ name: name.trim(), url, fileId: String(doc._id) });
+    cfg.templates.push(newTemplate);
     cfg.markModified('templates');
     cfg.updatedAt = new Date();
     await cfg.save();
 
     res.json({
       ok: true,
-      template: { name: name.trim(), url, fileId: String(doc._id) },
+      template: newTemplate,
       templates: cfg.templates
     });
   } catch (err) {
