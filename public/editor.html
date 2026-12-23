@@ -80,7 +80,7 @@
 
     <div class="country-pill">
       <span>Country</span>
-      <select id="countrySelect" onchange="switchTemplate(this.value)"></select>
+      <select id="countrySelect" onchange="switchTemplate(parseInt(this.value, 10))"></select>
     </div>
 
     <div class="top-controls">
@@ -111,7 +111,7 @@
 
   <div id="workspace" class="workspace">
     <div class="layout">
-      <!-- Dynamic Left Sidebar Form (Built from Admin Settings) -->
+      <!-- Dynamic Left Sidebar Form (Rebuilds per Country) -->
       <div class="sidebar">
         <div id="dynamicForm"></div>
 
@@ -155,20 +155,11 @@
   <script>
     pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
 
-    let TEMPLATES = [{ name: 'Dubai', url: '/templates/Document%20editor.pdf' }];
+    let TEMPLATES = [];
     let RANDOM_NAMES = ['Rania Al Falasi', 'Karim Badawi', 'Tariq Al Mansoor', 'Nadia Hassan'];
-    let FIELDS = {
-      licenseNo:   { label: 'License No', type: 'rand_license', page: 1, x: 250, y: 650, size: 11, whiteBg: false },
-      companyName: { label: 'Company Name', type: 'text', page: 1, x: 250, y: 605, size: 11, whiteBg: false },
-      companyType: { label: 'Company Type', type: 'text', page: 1, x: 250, y: 560, size: 11, whiteBg: false },
-      taxNo:       { label: 'Tax Reg No', type: 'rand_tax', page: 1, x: 250, y: 515, size: 11, whiteBg: false },
-      address:     { label: 'Address', type: 'textarea', page: 1, x: 250, y: 470, size: 10, lineHeight: 13, whiteBg: false },
-      managerName: { label: 'Manager Name', type: 'rand_name', page: 1, x: 250, y: 390, size: 11, whiteBg: false },
-      activities:  { label: 'Activities', source: 'companyType', page: 1, x: 250, y: 345, size: 10, lineHeight: 13, whiteBg: false },
-      phone:       { label: 'Phone', type: 'text', page: 1, x: 250, y: 295, size: 11, whiteBg: false }
-    };
+    let currentTemplateIdx = 0;
+    let FIELDS = {};
 
-    let currentTemplateUrl = '/templates/Document%20editor.pdf';
     let rawPdfBytes = null;
     let pdfDoc = null;
     let currentPage = 1;
@@ -196,8 +187,7 @@
 
       await loadGlobalConfig();
       buildCountrySelect();
-      buildDynamicForm();
-      await loadTemplate(currentTemplateUrl);
+      await switchTemplate(0);
     }
 
     async function loadGlobalConfig() {
@@ -205,41 +195,52 @@
         const res = await fetch('/api/config');
         if (!res.ok) return;
         const cfg = await res.json();
-        if (Array.isArray(cfg.templates) && cfg.templates.length) {
-          TEMPLATES = cfg.templates;
-          currentTemplateUrl = TEMPLATES[0].url;
-        }
         if (Array.isArray(cfg.randomNames) && cfg.randomNames.length) {
           RANDOM_NAMES = cfg.randomNames;
         }
-        if (cfg.fields && typeof cfg.fields === 'object' && Object.keys(cfg.fields).length) {
-          FIELDS = cfg.fields;
+        if (Array.isArray(cfg.templates) && cfg.templates.length) {
+          TEMPLATES = cfg.templates.map((t, i) => ({
+            ...t,
+            fields: (t.fields && typeof t.fields === 'object')
+              ? t.fields
+              : (i === 0 && cfg.fields && typeof cfg.fields === 'object' ? cfg.fields : {})
+          }));
         }
       } catch (e) {}
     }
 
     function buildCountrySelect() {
       const sel = document.getElementById('countrySelect');
-      sel.innerHTML = TEMPLATES.map(t =>
-        `<option value="${escapeAttr(t.url)}">${escapeHtml(t.name)}</option>`
+      sel.innerHTML = TEMPLATES.map((t, i) =>
+        `<option value="${i}">${escapeHtml(t.name)}</option>`
       ).join('');
-      if (TEMPLATES.length) {
-        sel.value = currentTemplateUrl;
-        document.getElementById('templateLabel').textContent = `Template: ${TEMPLATES[0].name}`;
-      }
     }
 
-    async function switchTemplate(url) {
-      currentTemplateUrl = url;
-      const sel = document.getElementById('countrySelect');
-      const name = sel.selectedOptions[0] ? sel.selectedOptions[0].text : 'Template';
-      document.getElementById('templateLabel').textContent = `Template: ${name}`;
-      await loadTemplate(url);
+    async function switchTemplate(idx) {
+      if (!TEMPLATES[idx]) {
+        document.getElementById('templateLabel').textContent = 'No templates configured';
+        return;
+      }
+      currentTemplateIdx = idx;
+      const tpl = TEMPLATES[idx];
+      FIELDS = (tpl.fields && typeof tpl.fields === 'object') ? tpl.fields : {};
+
+      document.getElementById('countrySelect').value = String(idx);
+      document.getElementById('templateLabel').textContent = `Template: ${tpl.name}`;
+
+      buildDynamicForm();
+      await loadTemplate(tpl.url);
     }
 
     function buildDynamicForm() {
       const container = document.getElementById('dynamicForm');
       const keys = Object.keys(FIELDS);
+
+      if (!keys.length) {
+        container.innerHTML = '<div style="font-size:13px;color:#64748b;margin-bottom:14px;">No fields configured for this country yet. Add fields from <strong>Admin Panel → PDF Builder & Countries</strong>.</div>';
+        updateFileNameHint();
+        return;
+      }
 
       const mirroredBy = {};
       keys.forEach(k => {
@@ -317,7 +318,7 @@
 
       let rawName = companyKey ? getFieldValue(companyKey).trim() : '';
       rawName = rawName.replace(/[\\/:*?"<>|]+/g, '').trim();
-      return rawName || 'Document';
+      return rawName || (TEMPLATES[currentTemplateIdx] ? TEMPLATES[currentTemplateIdx].name : 'Document');
     }
 
     function updateFileNameHint() {
