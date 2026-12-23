@@ -449,6 +449,7 @@
           lineEl.className = 'overlay-line';
           lineEl.textContent = line || ' ';
           lineEl.style.fontSize = (size * scale) + 'px';
+          lineEl.style.fontWeight = cfg.bold ? 'bold' : 'normal';
           lineEl.style.height = (lh * scale) + 'px';
           if (cfg.whiteBg) {
             lineEl.style.background = '#ffffff';
@@ -466,7 +467,8 @@
     async function downloadPDF() {
       if (!rawPdfBytes) return alert('Template PDF is not loaded yet.');
       const pdfLibDoc = await PDFLib.PDFDocument.load(rawPdfBytes);
-      const font = await pdfLibDoc.embedFont(PDFLib.StandardFonts.Helvetica);
+      const fontRegular = await pdfLibDoc.embedFont(PDFLib.StandardFonts.Helvetica);
+      const fontBold = await pdfLibDoc.embedFont(PDFLib.StandardFonts.HelveticaBold);
       const pages = pdfLibDoc.getPages();
 
       Object.keys(FIELDS).forEach(id => {
@@ -476,6 +478,7 @@
         const page = pages[(cfg.page || 1) - 1];
         if (!page) return;
 
+        const font = cfg.bold ? fontBold : fontRegular;
         const size = cfg.size || 11;
         const lh = cfg.lineHeight || (size + 3);
         val.split('\n').forEach((line, idx) => {
@@ -533,7 +536,7 @@
 
         const size = cfg.size || 11;
         const lh = cfg.lineHeight || (size + 3);
-        ctx.font = `${size * exportScale}px Helvetica, Arial, sans-serif`;
+        ctx.font = `${cfg.bold ? 'bold ' : ''}${size * exportScale}px Helvetica, Arial, sans-serif`;
         ctx.textBaseline = 'alphabetic';
 
         val.split('\n').forEach((line, idx) => {
