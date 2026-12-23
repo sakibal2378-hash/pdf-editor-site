@@ -49,7 +49,11 @@
     hr { border: none; border-top: 1px solid #e2e8f0; margin: 16px 0; }
     .btn-row { display: flex; gap: 8px; margin-bottom: 10px; }
     .btn-row button { flex: 1; }
-    .btn-download { width: 100%; padding: 11px; font-size: 14px; }
+    .download-row { display: flex; gap: 8px; }
+    .download-row button { flex: 1; padding: 11px 8px; font-size: 13px; }
+    .btn-png { background: #0f766e; color: #fff; }
+    .btn-png:hover { background: #115e59; }
+    .file-name-hint { font-size: 12px; color: #64748b; text-align: center; margin-top: 8px; word-break: break-word; }
 
     /* Right PDF Preview */
     .preview-area { flex: 1; background: #fff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 16px; display: flex; flex-direction: column; align-items: center; overflow: auto; }
@@ -116,7 +120,11 @@
           <button type="button" class="btn btn-outline" onclick="clearInputs()">Clear Inputs</button>
         </div>
 
-        <button type="button" class="btn btn-download" onclick="downloadPDF()">Download PDF</button>
+        <div class="download-row">
+          <button type="button" class="btn" onclick="downloadPDF()">Download PDF</button>
+          <button type="button" class="btn btn-png" onclick="downloadPNG()">Download PNG</button>
+        </div>
+        <div class="file-name-hint" id="fileNameHint">File name: Document.pdf</div>
       </div>
 
       <!-- Right PDF Preview -->
@@ -148,7 +156,7 @@
     pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
 
     let TEMPLATES = [{ name: 'Dubai', url: '/templates/Document%20editor.pdf' }];
-    let RANDOM_NAMES = ['Karim Badawi', 'Tariq Al Mansoor', 'Nadia Hassan', 'Omar Farooq'];
+    let RANDOM_NAMES = ['Rania Al Falasi', 'Karim Badawi', 'Tariq Al Mansoor', 'Nadia Hassan'];
     let FIELDS = {
       licenseNo:   { label: 'License No', type: 'rand_license', page: 1, x: 250, y: 650, size: 11, whiteBg: false },
       companyName: { label: 'Company Name', type: 'text', page: 1, x: 250, y: 605, size: 11, whiteBg: false },
@@ -233,15 +241,11 @@
       const container = document.getElementById('dynamicForm');
       const keys = Object.keys(FIELDS);
 
-      // Find which fields are mirrored by another field (to show a badge)
       const mirroredBy = {};
       keys.forEach(k => {
         const src = FIELDS[k].source;
         if (src) mirroredBy[src] = FIELDS[k].label || k;
       });
-
-      const isRand = (f) => !f.source && (f.type === 'rand_license' || f.type === 'rand_tax' || f.type === 'rand_name' || kLooksRandom(f));
-      function kLooksRandom(f) { return false; }
 
       const randKeys = keys.filter(k => {
         const f = FIELDS[k];
@@ -261,9 +265,13 @@
         `;
         randKeys.forEach(k => {
           const f = FIELDS[k];
+          let badge = '';
+          if (f.type === 'rand_license') badge = '<span class="badge">Last 7 digits random</span>';
+          else if (f.type === 'rand_tax') badge = '<span class="badge">Last 5 digits random</span>';
+          else if (f.type === 'rand_name') badge = '<span class="badge">Random</span>';
           html += `
             <div class="field">
-              <label>${escapeHtml(f.label || k)}</label>
+              <label>${escapeHtml(f.label || k)}${badge}</label>
               <div class="input-row">
                 <input type="text" id="field-${escapeAttr(k)}" oninput="updatePreview()" />
                 <button type="button" class="btn btn-outline btn-sm" onclick="randomizeOne('${escapeAttr(k)}')">Random</button>
@@ -290,6 +298,7 @@
       }
 
       container.innerHTML = html;
+      updateFileNameHint();
     }
 
     function getFieldValue(id) {
@@ -297,6 +306,24 @@
       const sourceId = (f && f.source) ? f.source : id;
       const el = document.getElementById('field-' + sourceId);
       return el ? el.value : '';
+    }
+
+    function getExportBaseName() {
+      const keys = Object.keys(FIELDS);
+      let companyKey = keys.find(k => {
+        const txt = (k + ' ' + (FIELDS[k].label || '')).toLowerCase();
+        return txt.includes('company') && txt.includes('name');
+      }) || keys.find(k => k.toLowerCase().includes('companyname'));
+
+      let rawName = companyKey ? getFieldValue(companyKey).trim() : '';
+      rawName = rawName.replace(/[\\/:*?"<>|]+/g, '').trim();
+      return rawName || 'Document';
+    }
+
+    function updateFileNameHint() {
+      const el = document.getElementById('fileNameHint');
+      if (!el) return;
+      el.textContent = `File name: ${getExportBaseName()}.pdf`;
     }
 
     function randomDigits(len) {
@@ -431,6 +458,8 @@
 
         box.appendChild(group);
       });
+
+      updateFileNameHint();
     }
 
     async function downloadPDF() {
@@ -476,9 +505,54 @@
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = 'Document-edited.pdf';
+      a.download = `${getExportBaseName()}.pdf`;
       a.click();
       URL.revokeObjectURL(url);
+    }
+
+    async function downloadPNG() {
+      if (!pdfDoc) return alert('Template PDF is not loaded yet.');
+      const exportScale = 2.0;
+      const page = await pdfDoc.getPage(currentPage);
+      const baseVp = page.getViewport({ scale: 1 });
+      const viewport = page.getViewport({ scale: exportScale });
+
+      const offCanvas = document.createElement('canvas');
+      offCanvas.width = viewport.width;
+      offCanvas.height = viewport.height;
+      const ctx = offCanvas.getContext('2d');
+
+      await page.render({ canvasContext: ctx, viewport }).promise;
+
+      Object.keys(FIELDS).forEach(id => {
+        const cfg = FIELDS[id];
+        if ((cfg.page || 1) !== currentPage) return;
+        const val = getFieldValue(id);
+        if (!val) return;
+
+        const size = cfg.size || 11;
+        const lh = cfg.lineHeight || (size + 3);
+        ctx.font = `${size * exportScale}px Helvetica, Arial, sans-serif`;
+        ctx.textBaseline = 'alphabetic';
+
+        val.split('\n').forEach((line, idx) => {
+          if (!line) return;
+          const x = (cfg.x || 0) * exportScale;
+          const y = (baseVp.height - ((cfg.y || 0) - idx * lh)) * exportScale;
+          if (cfg.whiteBg) {
+            const w = ctx.measureText(line).width + 4 * exportScale;
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(x - 2 * exportScale, y - size * exportScale, w, (size + 3) * exportScale);
+          }
+          ctx.fillStyle = '#000000';
+          ctx.fillText(line, x, y);
+        });
+      });
+
+      const a = document.createElement('a');
+      a.href = offCanvas.toDataURL('image/png');
+      a.download = `${getExportBaseName()}.png`;
+      a.click();
     }
 
     // Header helpers
