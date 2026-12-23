@@ -155,6 +155,8 @@
   <script>
     pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
 
+    const RAND_TYPES = ['rand_license', 'rand_tax', 'rand_tax15', 'rand_name', 'rand_date_year', 'rand_date_md'];
+
     let TEMPLATES = [];
     let RANDOM_NAMES = ['Rania Al Falasi', 'Karim Badawi', 'Tariq Al Mansoor', 'Nadia Hassan'];
     let currentTemplateIdx = 0;
@@ -232,6 +234,16 @@
       await loadTemplate(tpl.url);
     }
 
+    function getFieldBadge(type) {
+      if (type === 'rand_license') return '<span class="badge">Last 7 digits random</span>';
+      if (type === 'rand_tax') return '<span class="badge">Last 5 digits random</span>';
+      if (type === 'rand_tax15') return '<span class="badge">15 digits (last 7 random)</span>';
+      if (type === 'rand_name') return '<span class="badge">Random</span>';
+      if (type === 'rand_date_year') return '<span class="badge">Random Year</span>';
+      if (type === 'rand_date_md') return '<span class="badge">Random Month/Date</span>';
+      return '';
+    }
+
     function buildDynamicForm() {
       const container = document.getElementById('dynamicForm');
       const keys = Object.keys(FIELDS);
@@ -250,8 +262,7 @@
 
       const randKeys = keys.filter(k => {
         const f = FIELDS[k];
-        if (f.source) return false;
-        return f.type === 'rand_license' || f.type === 'rand_tax' || f.type === 'rand_name';
+        return !f.source && RAND_TYPES.includes(f.type);
       });
       const detailKeys = keys.filter(k => !FIELDS[k].source && !randKeys.includes(k));
 
@@ -266,13 +277,9 @@
         `;
         randKeys.forEach(k => {
           const f = FIELDS[k];
-          let badge = '';
-          if (f.type === 'rand_license') badge = '<span class="badge">Last 7 digits random</span>';
-          else if (f.type === 'rand_tax') badge = '<span class="badge">Last 5 digits random</span>';
-          else if (f.type === 'rand_name') badge = '<span class="badge">Random</span>';
           html += `
             <div class="field">
-              <label>${escapeHtml(f.label || k)}${badge}</label>
+              <label>${escapeHtml(f.label || k)}${getFieldBadge(f.type)}</label>
               <div class="input-row">
                 <input type="text" id="field-${escapeAttr(k)}" oninput="updatePreview()" />
                 <button type="button" class="btn btn-outline btn-sm" onclick="randomizeOne('${escapeAttr(k)}')">Random</button>
@@ -333,20 +340,64 @@
       return out;
     }
 
+    function pad2(n) {
+      return String(n).padStart(2, '0');
+    }
+
+    function randomYear(min = 2020, max = 2026) {
+      return String(Math.floor(Math.random() * (max - min + 1)) + min);
+    }
+
+    function randomMonthAndDay(year) {
+      const month = Math.floor(Math.random() * 12) + 1;
+      const daysInMonth = new Date(Number(year) || 2025, month, 0).getDate();
+      const day = Math.floor(Math.random() * daysInMonth) + 1;
+      return { dd: pad2(day), mm: pad2(month) };
+    }
+
     function randomizeOne(key) {
       const f = FIELDS[key];
       const el = document.getElementById('field-' + key);
       if (!f || !el) return;
-      if (f.type === 'rand_license') el.value = `${randomDigits(7)}.${randomDigits(2)}`;
-      else if (f.type === 'rand_tax') el.value = `23${randomDigits(5)}`;
-      else if (f.type === 'rand_name') el.value = RANDOM_NAMES[Math.floor(Math.random() * RANDOM_NAMES.length)];
+
+      if (f.type === 'rand_license') {
+        el.value = `${randomDigits(7)}.${randomDigits(2)}`;
+      } else if (f.type === 'rand_tax') {
+        el.value = `23${randomDigits(5)}`;
+      } else if (f.type === 'rand_tax15') {
+        const cur = el.value.replace(/\D/g, '');
+        const prefix = cur.length >= 8 ? cur.slice(0, 8) : '10045283';
+        el.value = prefix + randomDigits(7);
+      } else if (f.type === 'rand_name') {
+        el.value = RANDOM_NAMES[Math.floor(Math.random() * RANDOM_NAMES.length)];
+      } else if (f.type === 'rand_date_year') {
+        const cur = el.value.trim();
+        const newYear = randomYear(2020, 2026);
+        if (/\b(19|20)\d{2}\b/.test(cur)) {
+          el.value = cur.replace(/\b(19|20)\d{2}\b/, newYear);
+        } else {
+          const { dd, mm } = randomMonthAndDay(newYear);
+          el.value = `${dd}/${mm}/${newYear}`;
+        }
+      } else if (f.type === 'rand_date_md') {
+        const cur = el.value.trim();
+        const yMatch = cur.match(/\b(19|20)\d{2}\b/);
+        const sep = cur.includes('-') ? '-' : '/';
+        const year = yMatch ? yMatch[0] : '2026';
+        const { dd, mm } = randomMonthAndDay(year);
+        if (cur.startsWith(year) && cur.includes(sep)) {
+          el.value = `${year}${sep}${mm}${sep}${dd}`;
+        } else {
+          el.value = `${dd}${sep}${mm}${sep}${year}`;
+        }
+      }
+
       updatePreview();
     }
 
     function randomizeAll() {
       Object.keys(FIELDS).forEach(k => {
-        const t = FIELDS[k].type;
-        if (!FIELDS[k].source && (t === 'rand_license' || t === 'rand_tax' || t === 'rand_name')) {
+        if (!FIELDS[k].source && RAND_TYPES.includes(FIELDS[k].type)) {
           randomizeOne(k);
         }
       });
@@ -356,10 +407,9 @@
       randomizeAll();
       Object.keys(FIELDS).forEach(k => {
         const f = FIELDS[k];
-        if (f.source) return;
+        if (f.source || RAND_TYPES.includes(f.type)) return;
         const el = document.getElementById('field-' + k);
         if (!el) return;
-        if (f.type === 'rand_license' || f.type === 'rand_tax' || f.type === 'rand_name') return;
         const low = (k + ' ' + (f.label || '')).toLowerCase();
         if (low.includes('phone')) el.value = '+97140000000';
         else if (low.includes('address')) el.value = 'Office 206, Main Tower\nBusiness District\nCity Center';
