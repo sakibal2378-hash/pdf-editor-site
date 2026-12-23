@@ -64,6 +64,8 @@
     .field-card-row { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 6px; }
     .field-card-row3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px; margin-bottom: 6px; }
     .field-mini-label { display: block; font-size: 11px; font-weight: 600; color: #64748b; margin-bottom: 2px; }
+    .bold-toggle { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; color: #334155; cursor: pointer; margin-top: 2px; }
+    .bold-toggle input[type="checkbox"] { width: auto; cursor: pointer; }
     .preview-bar { width: 100%; display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; font-size: 13px; font-weight: 600; }
     .canvas-box { position: relative; background: #fff; box-shadow: 0 4px 16px rgba(0,0,0,0.12); display: inline-block; }
     canvas { display: block; }
@@ -579,6 +581,7 @@
         x: 200,
         y: 500,
         size: 11,
+        bold: false,
         whiteBg: false
       };
       selectedFieldKey = key;
@@ -633,7 +636,7 @@
         const f = fields[key];
         const fType = f.source ? 'mirror' : (f.type || 'text');
         return `
-          <div class="field-card ${selectedFieldKey === key ? 'selected' : ''}" data-key="${key}" onclick="if (!event.target.closest('input, select, button')) selectField('${key}')">
+          <div class="field-card ${selectedFieldKey === key ? 'selected' : ''}" data-key="${key}" onclick="if (!event.target.closest('input, select, button, label')) selectField('${key}')">
             <div class="field-card-top">
               <strong style="font-size:13px;color:#005b96;">${escapeHtml(f.label || key)}${getTypeBadge(fType)}</strong>
               <button class="btn-red btn-sm" onclick="event.stopPropagation(); deleteField('${key}')">Delete</button>
@@ -678,6 +681,10 @@
                 <div style="font-size:11px;padding-top:7px;color:#475569;" id="xy-${key}">${Math.round(f.x || 0)}, ${Math.round(f.y || 0)}</div>
               </div>
             </div>
+            <label class="bold-toggle">
+              <input type="checkbox" ${f.bold ? 'checked' : ''} onchange="updateFieldProp('${key}', 'bold', this.checked)" />
+              Bold text
+            </label>
           </div>
         `;
       }).join('');
@@ -756,6 +763,7 @@
         el.setAttribute('data-label', f.label || key);
         el.textContent = `[${f.label || key}]`;
         el.style.fontSize = ((f.size || 11) * scale) + 'px';
+        el.style.fontWeight = f.bold ? 'bold' : 'normal';
         el.style.left = ((f.x || 0) * scale) + 'px';
         el.style.top = ((pdfHeight - (f.y || 0) - (f.size || 11)) * scale) + 'px';
 
@@ -811,7 +819,7 @@
       });
       const data = await res.json();
       if (!res.ok) return setMsg(data.error || 'Save failed', true);
-      setMsg('Saved! All countries and their individual fields are updated for all users.', false);
+      setMsg('Saved! All countries, fields, positions & Bold settings are updated for all users.', false);
     }
 
     function escapeHtml(s) {
