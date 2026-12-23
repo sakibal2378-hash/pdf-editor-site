@@ -501,7 +501,6 @@
       ).join('');
     }
 
-    // Upload PDF directly from desktop — ALWAYS starts with empty fields: {}
     async function addCountry() {
       syncActiveTemplateFields();
       const name = document.getElementById('newCountryName').value.trim();
@@ -534,7 +533,6 @@
         const data = await res.json();
         if (!res.ok) throw new Error(data.error || 'Upload failed');
 
-        // Keep any unsaved edits on existing templates, append new empty-fields template
         templates.push({ ...data.template, fields: {} });
         document.getElementById('newCountryName').value = '';
         fileInput.value = '';
@@ -606,7 +604,16 @@
       if (prop === 'type' && value !== 'mirror') delete fields[key].source;
       syncActiveTemplateFields();
       renderOverlays();
-      if (prop === 'type' || prop === 'label') renderFieldList();
+
+      if (prop === 'label') {
+        const title = document.querySelector(`.field-card[data-key="${key}"] .field-card-top strong`);
+        if (title) {
+          const fType = fields[key].source ? 'mirror' : (fields[key].type || 'text');
+          title.innerHTML = `${escapeHtml(value || key)}${getTypeBadge(fType)}`;
+        }
+      } else if (prop === 'type') {
+        renderFieldList();
+      }
     }
 
     function renderFieldList() {
@@ -626,7 +633,7 @@
         const f = fields[key];
         const fType = f.source ? 'mirror' : (f.type || 'text');
         return `
-          <div class="field-card ${selectedFieldKey === key ? 'selected' : ''}" onclick="selectField('${key}')">
+          <div class="field-card ${selectedFieldKey === key ? 'selected' : ''}" data-key="${key}" onclick="if (!event.target.closest('input, select, button')) selectField('${key}')">
             <div class="field-card-top">
               <strong style="font-size:13px;color:#005b96;">${escapeHtml(f.label || key)}${getTypeBadge(fType)}</strong>
               <button class="btn-red btn-sm" onclick="event.stopPropagation(); deleteField('${key}')">Delete</button>
@@ -678,12 +685,15 @@
 
     function selectField(key) {
       selectedFieldKey = key;
+      document.querySelectorAll('.field-card').forEach(card => {
+        card.classList.toggle('selected', card.getAttribute('data-key') === key);
+      });
       if (fields[key] && fields[key].page && fields[key].page !== currentPage) {
         currentPage = fields[key].page;
         renderPage();
+      } else {
+        renderOverlays();
       }
-      renderFieldList();
-      renderOverlays();
     }
 
     async function loadAdminPdf(url) {
