@@ -53,7 +53,9 @@
     .download-row button { flex: 1; padding: 11px 8px; font-size: 13px; }
     .btn-png { background: #0f766e; color: #fff; }
     .btn-png:hover { background: #115e59; }
-    .file-name-hint { font-size: 12px; color: #64748b; text-align: center; margin-top: 8px; word-break: break-word; }
+    .file-name-box { margin-top: 10px; }
+    .file-name-box label { font-size: 11px; color: #64748b; margin-bottom: 4px; }
+    .file-name-hint { font-size: 11px; color: #64748b; text-align: center; margin-top: 5px; word-break: break-word; }
 
     /* Right PDF Preview */
     .preview-area { flex: 1; background: #fff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 16px; display: flex; flex-direction: column; align-items: center; overflow: auto; }
@@ -125,7 +127,12 @@
           <button type="button" class="btn" onclick="downloadPDF()">Download PDF</button>
           <button type="button" class="btn btn-png" onclick="downloadPNG()">Download PNG</button>
         </div>
-        <div class="file-name-hint" id="fileNameHint">File name: Document.pdf</div>
+
+        <div class="file-name-box">
+          <label for="customFileName">File Name (auto-filled from Company/Name or edit manually)</label>
+          <input type="text" id="customFileName" placeholder="Document" oninput="onManualFileNameInput()" />
+          <div class="file-name-hint" id="fileNameHint">File name: Document.pdf</div>
+        </div>
       </div>
 
       <!-- Right PDF Preview -->
@@ -162,6 +169,7 @@
     let RANDOM_NAMES = ['Rania Al Falasi', 'Karim Badawi', 'Tariq Al Mansoor', 'Nadia Hassan'];
     let currentTemplateIdx = 0;
     let FIELDS = {};
+    let fileNameManuallyEdited = false;
 
     let rawPdfBytes = null;
     let pdfDoc = null;
@@ -225,6 +233,10 @@
         return;
       }
       currentTemplateIdx = idx;
+      fileNameManuallyEdited = false;
+      const fnInput = document.getElementById('customFileName');
+      if (fnInput) fnInput.value = '';
+
       const tpl = TEMPLATES[idx];
       FIELDS = (tpl.fields && typeof tpl.fields === 'object') ? tpl.fields : {};
 
@@ -317,22 +329,55 @@
       return el ? el.value : '';
     }
 
-    function getExportBaseName() {
-      const keys = Object.keys(FIELDS);
-      let companyKey = keys.find(k => {
-        const txt = (k + ' ' + (FIELDS[k].label || '')).toLowerCase();
-        return txt.includes('company') && txt.includes('name');
-      }) || keys.find(k => k.toLowerCase().includes('companyname'));
+    function sanitizeFileName(name) {
+      return String(name || '').replace(/[\\/:*?"<>|]+/g, '').trim();
+    }
 
-      let rawName = companyKey ? getFieldValue(companyKey).trim() : '';
-      rawName = rawName.replace(/[\\/:*?"<>|]+/g, '').trim();
-      return rawName || (TEMPLATES[currentTemplateIdx] ? TEMPLATES[currentTemplateIdx].name : 'Document');
+    function detectAutoFileName() {
+      const keys = Object.keys(FIELDS).filter(k => !FIELDS[k].source);
+      const getText = k => (k + ' ' + (FIELDS[k].label || '')).toLowerCase();
+
+      const companyKey =
+        keys.find(k => getText(k).includes('company') && getText(k).includes('name')) ||
+        keys.find(k => getText(k).includes('companyname')) ||
+        keys.find(k => getText(k).includes('business') && getText(k).includes('name')) ||
+        keys.find(k => getText(k).includes('entity') && getText(k).includes('name')) ||
+        keys.find(k => getText(k).includes('organization') && getText(k).includes('name')) ||
+        keys.find(k => getText(k).includes('company') && !getText(k).includes('type')) ||
+        keys.find(k => {
+          const t = getText(k);
+          return t.includes('name') && !t.includes('manager') && !t.includes('owner') && !t.includes('director') && !t.includes('bank');
+        });
+
+      const rawName = companyKey ? sanitizeFileName(getFieldValue(companyKey)) : '';
+      return rawName || (TEMPLATES[currentTemplateIdx] ? sanitizeFileName(TEMPLATES[currentTemplateIdx].name) : 'Document');
+    }
+
+    function onManualFileNameInput() {
+      const el = document.getElementById('customFileName');
+      fileNameManuallyEdited = Boolean(el && el.value.trim().length > 0);
+      const hint = document.getElementById('fileNameHint');
+      if (hint) hint.textContent = `File name: ${getExportBaseName()}.pdf`;
+    }
+
+    function getExportBaseName() {
+      const el = document.getElementById('customFileName');
+      if (fileNameManuallyEdited && el && el.value.trim()) {
+        return sanitizeFileName(el.value) || 'Document';
+      }
+      return detectAutoFileName() || 'Document';
     }
 
     function updateFileNameHint() {
-      const el = document.getElementById('fileNameHint');
-      if (!el) return;
-      el.textContent = `File name: ${getExportBaseName()}.pdf`;
+      const inputEl = document.getElementById('customFileName');
+      const hintEl = document.getElementById('fileNameHint');
+      const autoName = detectAutoFileName();
+      if (inputEl && !fileNameManuallyEdited) {
+        inputEl.value = autoName;
+      }
+      if (hintEl) {
+        hintEl.textContent = `File name: ${getExportBaseName()}.pdf`;
+      }
     }
 
     function randomDigits(len) {
@@ -422,6 +467,7 @@
     }
 
     function clearInputs() {
+      fileNameManuallyEdited = false;
       Object.keys(FIELDS).forEach(k => {
         const el = document.getElementById('field-' + k);
         if (el) el.value = '';
@@ -497,7 +543,6 @@
         const cfg = FIELDS[id];
         if ((cfg.page || 1) !== currentPage) return;
 
-        // Always hide original text when "Hide original text" is enabled
         if (cfg.whiteBg && cfg.origW > 0) {
           const m = getMaskRect(cfg);
           const mask = document.createElement('div');
@@ -551,7 +596,6 @@
         const page = pages[(cfg.page || 1) - 1];
         if (!page) return;
 
-        // Draw full original text white mask even if new value is empty/shorter
         if (cfg.whiteBg && cfg.origW > 0) {
           const m = getMaskRect(cfg);
           page.drawRectangle({
@@ -620,7 +664,6 @@
         const cfg = FIELDS[id];
         if ((cfg.page || 1) !== currentPage) return;
 
-        // Draw full original text white mask even if new value is empty/shorter
         if (cfg.whiteBg && cfg.origW > 0) {
           const m = getMaskRect(cfg);
           ctx.fillStyle = '#ffffff';
