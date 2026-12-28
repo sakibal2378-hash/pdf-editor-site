@@ -68,8 +68,18 @@
     .bold-toggle { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; color: #334155; cursor: pointer; }
     .bold-toggle input[type="checkbox"] { width: auto; cursor: pointer; }
     .preview-bar { width: 100%; display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; font-size: 13px; font-weight: 600; }
-    .canvas-box { position: relative; background: #fff; box-shadow: 0 4px 16px rgba(0,0,0,0.12); display: inline-block; }
+    .canvas-box { position: relative; background: #fff; box-shadow: 0 4px 16px rgba(0,0,0,0.12); display: inline-block; user-select: none; }
+    .canvas-box.draw-mode { cursor: crosshair; }
     canvas { display: block; }
+
+    /* Live Drag-to-Draw Selection Rectangle */
+    .draw-rect {
+      position: absolute;
+      border: 2px dashed #dc2626;
+      background: rgba(220, 38, 38, 0.14);
+      pointer-events: none;
+      z-index: 20;
+    }
 
     /* White Mask to hide original PDF text */
     .orig-mask {
@@ -77,21 +87,6 @@
       background: #ffffff;
       pointer-events: none;
       z-index: 4;
-    }
-
-    /* Click-to-Select PDF Text Hotspots */
-    .text-hotspot {
-      position: absolute;
-      cursor: pointer;
-      border: 1px solid transparent;
-      background: rgba(14, 165, 233, 0.06);
-      border-radius: 2px;
-      z-index: 5;
-      transition: background 0.12s, border-color 0.12s;
-    }
-    .text-hotspot:hover {
-      border-color: #0284c7;
-      background: rgba(14, 165, 233, 0.22);
     }
 
     /* Draggable Placed Fields */
@@ -234,7 +229,7 @@
         <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:12px;">
           <h2 style="margin:0;">Visual PDF Field Editor — <span id="editingCountryTitle" style="color:#005b96;">Select a country</span></h2>
           <div class="actions">
-            <button class="btn-blue btn-sm" id="selectModeBtn" onclick="toggleSelectMode()">Click-to-Select: ON</button>
+            <button class="btn-blue btn-sm" id="drawModeBtn" onclick="toggleDrawMode()">Draw Box: ON</button>
             <button class="btn-outline btn-sm" onclick="enableDefaultRandoms()">Auto-Tag Randoms</button>
             <button class="btn-outline btn-sm" onclick="addNewField()">+ Add Blank Field</button>
             <button class="btn-green" onclick="saveConfig()">Save All Settings (Update All Users)</button>
@@ -260,11 +255,11 @@
               </div>
             </div>
 
-            <div class="canvas-box" id="canvasBox">
+            <div class="canvas-box draw-mode" id="canvasBox">
               <canvas id="pdfCanvas"></canvas>
             </div>
             <small style="color:#64748b;margin-top:8px;">
-              <strong>Click any text line on the PDF</strong> to capture its exact X/Y & font size. Check <strong>Hide original text</strong> to mask the old text cleanly in preview, PDF & PNG.
+              <strong>Drag a box with your mouse</strong> over any word or part of a line to create a field with exact mask & size. Drag blue boxes to reposition, then click <strong>Save All Settings</strong>.
             </small>
           </div>
         </div>
@@ -285,13 +280,13 @@
     let currentTemplateIdx = 0;
     let fields = {};
     let selectedFieldKey = null;
-    let selectMode = true;
-    let pageTextItems = [];
+    let drawMode = true;
 
     let pdfDoc = null;
     let currentPage = 1;
     let totalPages = 0;
     let pdfHeight = 842;
+    let currentBaseVp = null;
     let scale = 1.1;
 
     window.addEventListener('DOMContentLoaded', () => {
@@ -300,6 +295,7 @@
         document.getElementById('adminPass').value = saved;
         loadAll();
       }
+      setupDrawTool();
     });
 
     function getPass() {
@@ -326,12 +322,78 @@
       if (name === 'settings' && pdfDoc) renderPage();
     }
 
-    function toggleSelectMode() {
-      selectMode = !selectMode;
-      const btn = document.getElementById('selectModeBtn');
-      btn.textContent = `Click-to-Select: ${selectMode ? 'ON' : 'OFF'}`;
-      btn.className = selectMode ? 'btn-blue btn-sm' : 'btn-outline btn-sm';
-      renderTextHotspots();
+    function toggleDrawMode() {
+      drawMode = !drawMode;
+      const btn = document.getElementById('drawModeBtn');
+      const box = document.getElementById('canvasBox');
+      btn.textContent = `Draw Box: ${drawMode ? 'ON' : 'OFF'}`;
+      btn.className = drawMode ? 'btn-blue btn-sm' : 'btn-outline btn-sm';
+      box.classList.toggle('draw-mode', drawMode);
+    }
+
+    function setupDrawTool() {
+      const box = document.getElementById('canvasBox');
+
+      box.addEventListener('mousedown', (ev) => {
+        if (!drawMode || !currentBaseVp) return;
+        if (ev.target.closest('.drag-field')) return;
+        ev.preventDefault();
+
+        const rect = box.getBoundingClientRect();
+        const startX = ev.clientX - rect.left;
+        const startY = ev.clientY - rect.top;
+
+        const rectEl = document.createElement('div');
+        rectEl.className = 'draw-rect';
+        rectEl.style.left = startX + 'px';
+        rectEl.style.top = startY + 'px';
+        rectEl.style.width = '0px';
+        rectEl.style.height = '0px';
+        box.appendChild(rectEl);
+
+        let curX = startX;
+        let curY = startY;
+
+        function onMove(m) {
+          curX = Math.max(0, Math.min(rect.width, m.clientX - rect.left));
+          curY = Math.max(0, Math.min(rect.height, m.clientY - rect.top));
+          const left = Math.min(startX, curX);
+          const top = Math.min(startY, curY);
+          rectEl.style.left = left + 'px';
+          rectEl.style.top = top + 'px';
+          rectEl.style.width = Math.abs(curX - startX) + 'px';
+          rectEl.style.height = Math.abs(curY - startY) + 'px';
+        }
+
+        function onUp() {
+          window.removeEventListener('mousemove', onMove);
+          window.removeEventListener('mouseup', onUp);
+
+          const left = Math.min(startX, curX);
+          const top = Math.min(startY, curY);
+          const wPx = Math.abs(curX - startX);
+          const hPx = Math.abs(curY - startY);
+          rectEl.remove();
+
+          if (wPx < 8 || hPx < 6) return;
+
+          const [px1, py1] = currentBaseVp.convertToPdfPoint(left / scale, top / scale);
+          const [px2, py2] = currentBaseVp.convertToPdfPoint((left + wPx) / scale, (top + hPx) / scale);
+
+          const origX = Math.min(px1, px2);
+          const origY = Math.min(py1, py2);
+          const origW = Math.abs(px2 - px1);
+          const origH = Math.abs(py2 - py1);
+
+          const estSize = Math.max(6, Math.min(72, Math.round(origH * 0.78)));
+          const baselineY = Math.round(origY + Math.max(1, origH * 0.2));
+
+          createFieldFromSelection('New Field', Math.round(origX), baselineY, estSize, true, origX, origY, origW, origH);
+        }
+
+        window.addEventListener('mousemove', onMove);
+        window.addEventListener('mouseup', onUp);
+      });
     }
 
     function syncActiveTemplateFields() {
@@ -584,7 +646,7 @@
         fileInput.value = '';
 
         await selectCountry(templates.length - 1, false);
-        setMsg(`Uploaded "${name}"! Click any text on the PDF to add fields with exact position & size.`, false);
+        setMsg(`Uploaded "${name}"! Drag a box on the PDF to add fields with exact position & mask.`, false);
       } catch (err) {
         setMsg(err.message, true);
       } finally {
@@ -605,13 +667,13 @@
         renderCountries();
         renderFieldList();
         const box = document.getElementById('canvasBox');
-        box.querySelectorAll('.drag-field, .text-hotspot, .orig-mask').forEach(el => el.remove());
+        box.querySelectorAll('.drag-field, .orig-mask').forEach(el => el.remove());
       }
     }
 
-    function createFieldFromSelection(defaultLabel, x, y, size, whiteBg = false, origW = 0, origH = 0) {
+    function createFieldFromSelection(defaultLabel, x, y, size, whiteBg = true, origX = null, origY = null, origW = 0, origH = 0) {
       if (!templates[currentTemplateIdx]) return setMsg('Add or select a country first.', true);
-      const label = prompt(`Field label for "${defaultLabel}":`, defaultLabel);
+      const label = prompt(`Field label for this box:`, defaultLabel);
       if (!label || !label.trim()) return;
 
       const baseKey = label.trim().toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '') || 'field';
@@ -631,8 +693,8 @@
       };
 
       if (origW > 0) {
-        fields[key].origX = x;
-        fields[key].origY = y;
+        fields[key].origX = origX !== null ? origX : x;
+        fields[key].origY = origY !== null ? origY : y;
         fields[key].origW = origW;
         fields[key].origH = origH || size;
       }
@@ -646,7 +708,7 @@
     }
 
     function addNewField() {
-      createFieldFromSelection('New Field', 200, 500, 11, false, 0, 0);
+      createFieldFromSelection('New Field', 200, 500, 11, false, null, null, 0, 0);
     }
 
     function deleteField(key) {
@@ -681,7 +743,7 @@
       const container = document.getElementById('fieldList');
       const keys = Object.keys(fields);
       if (!keys.length) {
-        container.innerHTML = '<div style="font-size:13px;color:#64748b;padding:12px;border:1px dashed #cbd5e1;border-radius:8px;">No fields yet. <strong>Click any text on the PDF preview</strong> (with Click-to-Select ON) to add a field with exact position & size.</div>';
+        container.innerHTML = '<div style="font-size:13px;color:#64748b;padding:12px;border:1px dashed #cbd5e1;border-radius:8px;">No fields yet. <strong>Drag a rectangle over any word or line on the PDF preview</strong> (with Draw Box: ON) to add a field.</div>';
         return;
       }
 
@@ -788,8 +850,8 @@
     async function renderPage() {
       if (!pdfDoc) return;
       const page = await pdfDoc.getPage(currentPage);
-      const baseVp = page.getViewport({ scale: 1 });
-      pdfHeight = baseVp.height;
+      currentBaseVp = page.getViewport({ scale: 1 });
+      pdfHeight = currentBaseVp.height;
       const viewport = page.getViewport({ scale });
       const canvas = document.getElementById('pdfCanvas');
       const ctx = canvas.getContext('2d');
@@ -797,46 +859,9 @@
       canvas.height = viewport.height;
       await page.render({ canvasContext: ctx, viewport }).promise;
 
-      try {
-        const textContent = await page.getTextContent();
-        pageTextItems = (textContent.items || []).filter(it => it.str && it.str.trim());
-      } catch {
-        pageTextItems = [];
-      }
-
       document.getElementById('pageLabel').textContent = `Page ${currentPage} / ${totalPages}`;
       document.getElementById('zoomLabel').textContent = `${Math.round(scale * 100)}%`;
-      renderTextHotspots();
       renderOverlays();
-    }
-
-    function renderTextHotspots() {
-      const box = document.getElementById('canvasBox');
-      box.querySelectorAll('.text-hotspot').forEach(el => el.remove());
-      if (!selectMode || !pageTextItems.length) return;
-
-      pageTextItems.forEach(item => {
-        const tr = item.transform;
-        const x = tr[4];
-        const y = tr[5];
-        const fontSize = Math.max(6, Math.hypot(tr[0], tr[1]) || item.height || 10);
-        const w = Math.max(item.width || 12, fontSize);
-
-        const spot = document.createElement('div');
-        spot.className = 'text-hotspot';
-        spot.title = `Click to add field: "${item.str.trim()}" (Size ~${Math.round(fontSize)})`;
-        spot.style.left = (x * scale) + 'px';
-        spot.style.top = ((pdfHeight - y - fontSize) * scale) + 'px';
-        spot.style.width = (w * scale) + 'px';
-        spot.style.height = ((fontSize * 1.18) * scale) + 'px';
-
-        spot.onclick = (ev) => {
-          ev.stopPropagation();
-          createFieldFromSelection(item.str.trim().slice(0, 32), x, y, fontSize, false, w, fontSize);
-        };
-
-        box.appendChild(spot);
-      });
     }
 
     function changePage(delta) {
@@ -863,18 +888,21 @@
         const f = fields[key];
         if ((f.page || 1) !== currentPage) return;
 
-        // Live white mask to hide original PDF text immediately when "Hide original text" is checked
-        if (f.whiteBg && f.origW > 0) {
-          const padX = 2;
-          const padBottom = 3;
-          const padTop = 2;
-          const maskH = (f.origH || f.size || 11) + padBottom + padTop;
+        // Exact white mask matching drawn rectangle using PDF.js viewport mapping
+        if (f.whiteBg && f.origW > 0 && currentBaseVp) {
+          const origX = f.origX ?? f.x ?? 0;
+          const origY = f.origY ?? f.y ?? 0;
+          const origH = f.origH || f.size || 11;
+
+          const [vx1, vy1] = currentBaseVp.convertToViewportPoint(origX, origY + origH);
+          const [vx2, vy2] = currentBaseVp.convertToViewportPoint(origX + f.origW, origY);
+
           const mask = document.createElement('div');
           mask.className = 'orig-mask';
-          mask.style.left = (((f.origX ?? f.x ?? 0) - padX) * scale) + 'px';
-          mask.style.top = ((pdfHeight - (f.origY ?? f.y ?? 0) - (f.origH || f.size || 11) - padTop) * scale) + 'px';
-          mask.style.width = ((f.origW + padX * 2) * scale) + 'px';
-          mask.style.height = (maskH * scale) + 'px';
+          mask.style.left = (Math.min(vx1, vx2) * scale) + 'px';
+          mask.style.top = (Math.min(vy1, vy2) * scale) + 'px';
+          mask.style.width = (Math.abs(vx2 - vx1) * scale) + 'px';
+          mask.style.height = (Math.abs(vy2 - vy1) * scale) + 'px';
           box.appendChild(mask);
         }
 
