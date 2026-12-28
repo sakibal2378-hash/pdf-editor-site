@@ -64,25 +64,44 @@
     .field-card-row { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 6px; }
     .field-card-row3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px; margin-bottom: 6px; }
     .field-mini-label { display: block; font-size: 11px; font-weight: 600; color: #64748b; margin-bottom: 2px; }
-    .bold-toggle { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; color: #334155; cursor: pointer; margin-top: 2px; }
+    .toggle-row { display: flex; gap: 14px; flex-wrap: wrap; align-items: center; margin-top: 4px; }
+    .bold-toggle { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; color: #334155; cursor: pointer; }
     .bold-toggle input[type="checkbox"] { width: auto; cursor: pointer; }
     .preview-bar { width: 100%; display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; font-size: 13px; font-weight: 600; }
     .canvas-box { position: relative; background: #fff; box-shadow: 0 4px 16px rgba(0,0,0,0.12); display: inline-block; }
     canvas { display: block; }
+
+    /* Click-to-Select PDF Text Hotspots */
+    .text-hotspot {
+      position: absolute;
+      cursor: pointer;
+      border: 1px solid transparent;
+      background: rgba(14, 165, 233, 0.06);
+      border-radius: 2px;
+      z-index: 5;
+      transition: background 0.12s, border-color 0.12s;
+    }
+    .text-hotspot:hover {
+      border-color: #0284c7;
+      background: rgba(14, 165, 233, 0.22);
+    }
+
+    /* Draggable Placed Fields */
     .drag-field {
       position: absolute;
       cursor: move;
       user-select: none;
       outline: 2px dashed #005b96;
-      background: rgba(0, 91, 150, 0.08);
+      background: rgba(0, 91, 150, 0.10);
       color: #0f172a;
-      padding: 1px 4px;
-      border-radius: 3px;
+      padding: 0;
+      border-radius: 2px;
       white-space: pre;
       font-family: Helvetica, Arial, sans-serif;
-      line-height: 1.2;
+      line-height: 1.0;
+      z-index: 10;
     }
-    .drag-field.active { outline: 2px solid #dc2626; background: rgba(220, 38, 38, 0.08); }
+    .drag-field.active { outline: 2px solid #dc2626; background: rgba(220, 38, 38, 0.10); z-index: 12; }
     .drag-field::before {
       content: attr(data-label);
       position: absolute;
@@ -95,6 +114,7 @@
       padding: 1px 5px;
       border-radius: 3px;
       white-space: nowrap;
+      pointer-events: none;
     }
     .drag-field.active::before { background: #dc2626; }
     .save-bar { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-top: 12px; padding-top: 12px; border-top: 1px solid #e2e8f0; }
@@ -192,7 +212,7 @@
           <h3>Countries / PDF Documents</h3>
           <div class="country-list" id="countryList"></div>
           <div class="country-add">
-            <input type="text" id="newCountryName" placeholder="Country Name (e.g. Saudi)" />
+            <input type="text" id="newCountryName" placeholder="Country Name (e.g. Dubai)" />
             <input type="file" id="newCountryFile" accept="application/pdf" />
             <button class="btn-blue btn-sm" id="uploadCountryBtn" onclick="addCountry()">Upload & Add</button>
           </div>
@@ -206,8 +226,9 @@
         <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:12px;">
           <h2 style="margin:0;">Visual PDF Field Editor — <span id="editingCountryTitle" style="color:#005b96;">Select a country</span></h2>
           <div class="actions">
+            <button class="btn-blue btn-sm" id="selectModeBtn" onclick="toggleSelectMode()">Click-to-Select: ON</button>
             <button class="btn-outline btn-sm" onclick="enableDefaultRandoms()">Auto-Tag Randoms</button>
-            <button class="btn-blue btn-sm" onclick="addNewField()">+ Add New Field</button>
+            <button class="btn-outline btn-sm" onclick="addNewField()">+ Add Blank Field</button>
             <button class="btn-green" onclick="saveConfig()">Save All Settings (Update All Users)</button>
           </div>
         </div>
@@ -234,7 +255,9 @@
             <div class="canvas-box" id="canvasBox">
               <canvas id="pdfCanvas"></canvas>
             </div>
-            <small style="color:#64748b;margin-top:8px;">Each country stores its own separate fields. Drag any blue box to position it, then click <strong>Save All Settings</strong>.</small>
+            <small style="color:#64748b;margin-top:8px;">
+              <strong>Click any text line on the PDF</strong> to auto-create a field with its exact X/Y position & font size. Drag blue boxes to fine-tune, then click <strong>Save All Settings</strong>.
+            </small>
           </div>
         </div>
 
@@ -254,6 +277,8 @@
     let currentTemplateIdx = 0;
     let fields = {};
     let selectedFieldKey = null;
+    let selectMode = true;
+    let pageTextItems = [];
 
     let pdfDoc = null;
     let currentPage = 1;
@@ -291,6 +316,14 @@
       document.getElementById('tab-' + name).classList.add('active');
       btn.classList.add('active');
       if (name === 'settings' && pdfDoc) renderPage();
+    }
+
+    function toggleSelectMode() {
+      selectMode = !selectMode;
+      const btn = document.getElementById('selectModeBtn');
+      btn.textContent = `Click-to-Select: ${selectMode ? 'ON' : 'OFF'}`;
+      btn.className = selectMode ? 'btn-blue btn-sm' : 'btn-outline btn-sm';
+      renderTextHotspots();
     }
 
     function syncActiveTemplateFields() {
@@ -543,7 +576,7 @@
         fileInput.value = '';
 
         await selectCountry(templates.length - 1, false);
-        setMsg(`Uploaded "${name}" with a fresh blank field list! Add fields for this PDF and click "Save All Settings".`, false);
+        setMsg(`Uploaded "${name}"! Click any text on the PDF to add fields with exact position & size.`, false);
       } catch (err) {
         setMsg(err.message, true);
       } finally {
@@ -564,14 +597,15 @@
         renderCountries();
         renderFieldList();
         const box = document.getElementById('canvasBox');
-        box.querySelectorAll('.drag-field').forEach(el => el.remove());
+        box.querySelectorAll('.drag-field, .text-hotspot').forEach(el => el.remove());
       }
     }
 
-    function addNewField() {
+    function createFieldFromSelection(defaultLabel, x, y, size, whiteBg = false) {
       if (!templates[currentTemplateIdx]) return setMsg('Add or select a country first.', true);
-      const label = prompt(`New field label for ${templates[currentTemplateIdx].name} (e.g. Issue Date):`);
+      const label = prompt(`Field label for "${defaultLabel}":`, defaultLabel);
       if (!label || !label.trim()) return;
+
       const baseKey = label.trim().toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '') || 'field';
       let key = baseKey;
       let n = 1;
@@ -581,17 +615,22 @@
         label: label.trim(),
         type: 'text',
         page: currentPage || 1,
-        x: 200,
-        y: 500,
-        size: 11,
+        x: Math.round(x),
+        y: Math.round(y),
+        size: Math.max(6, Math.min(72, Math.round(size) || 11)),
         bold: false,
-        whiteBg: false
+        whiteBg: Boolean(whiteBg)
       };
       selectedFieldKey = key;
       syncActiveTemplateFields();
       renderCountries();
       renderFieldList();
       renderOverlays();
+      setMsg(`Added "${label.trim()}" at X:${Math.round(x)}, Y:${Math.round(y)}, Size:${fields[key].size}`, false);
+    }
+
+    function addNewField() {
+      createFieldFromSelection('New Field', 200, 500, 11, false);
     }
 
     function deleteField(key) {
@@ -626,7 +665,7 @@
       const container = document.getElementById('fieldList');
       const keys = Object.keys(fields);
       if (!keys.length) {
-        container.innerHTML = '<div style="font-size:13px;color:#64748b;padding:12px;border:1px dashed #cbd5e1;border-radius:8px;">No fields for this country yet. Click <strong>"+ Add New Field"</strong> to create fields specifically for this PDF.</div>';
+        container.innerHTML = '<div style="font-size:13px;color:#64748b;padding:12px;border:1px dashed #cbd5e1;border-radius:8px;">No fields yet. <strong>Click any text on the PDF preview</strong> (with Click-to-Select ON) to add a field with exact position & size.</div>';
         return;
       }
 
@@ -687,10 +726,16 @@
                 <div style="font-size:11px;padding-top:7px;color:#475569;" id="xy-${key}">${Math.round(f.x || 0)}, ${Math.round(f.y || 0)}</div>
               </div>
             </div>
-            <label class="bold-toggle">
-              <input type="checkbox" ${f.bold ? 'checked' : ''} onchange="updateFieldProp('${key}', 'bold', this.checked)" />
-              Bold text
-            </label>
+            <div class="toggle-row">
+              <label class="bold-toggle">
+                <input type="checkbox" ${f.bold ? 'checked' : ''} onchange="updateFieldProp('${key}', 'bold', this.checked)" />
+                Bold text
+              </label>
+              <label class="bold-toggle">
+                <input type="checkbox" ${f.whiteBg ? 'checked' : ''} onchange="updateFieldProp('${key}', 'whiteBg', this.checked)" />
+                Cover old text
+              </label>
+            </div>
           </div>
         `;
       }).join('');
@@ -735,9 +780,48 @@
       canvas.width = viewport.width;
       canvas.height = viewport.height;
       await page.render({ canvasContext: ctx, viewport }).promise;
+
+      // Extract exact PDF text positions & font sizes for Click-to-Select
+      try {
+        const textContent = await page.getTextContent();
+        pageTextItems = (textContent.items || []).filter(it => it.str && it.str.trim());
+      } catch {
+        pageTextItems = [];
+      }
+
       document.getElementById('pageLabel').textContent = `Page ${currentPage} / ${totalPages}`;
       document.getElementById('zoomLabel').textContent = `${Math.round(scale * 100)}%`;
+      renderTextHotspots();
       renderOverlays();
+    }
+
+    function renderTextHotspots() {
+      const box = document.getElementById('canvasBox');
+      box.querySelectorAll('.text-hotspot').forEach(el => el.remove());
+      if (!selectMode || !pageTextItems.length) return;
+
+      pageTextItems.forEach(item => {
+        const tr = item.transform; // [a, b, c, d, tx, ty]
+        const x = tr[4];
+        const y = tr[5]; // exact PDF baseline Y
+        const fontSize = Math.max(6, Math.hypot(tr[0], tr[1]) || item.height || 10);
+        const w = Math.max(item.width || 12, fontSize);
+
+        const spot = document.createElement('div');
+        spot.className = 'text-hotspot';
+        spot.title = `Click to add field: "${item.str.trim()}" (Size ~${Math.round(fontSize)})`;
+        spot.style.left = (x * scale) + 'px';
+        spot.style.top = ((pdfHeight - y - fontSize) * scale) + 'px';
+        spot.style.width = (w * scale) + 'px';
+        spot.style.height = ((fontSize * 1.18) * scale) + 'px';
+
+        spot.onclick = (ev) => {
+          ev.stopPropagation();
+          createFieldFromSelection(item.str.trim().slice(0, 32), x, y, fontSize, true);
+        };
+
+        box.appendChild(spot);
+      });
     }
 
     function changePage(delta) {
@@ -767,7 +851,7 @@
         const el = document.createElement('div');
         el.className = 'drag-field' + (selectedFieldKey === key ? ' active' : '');
         el.setAttribute('data-label', f.label || key);
-        el.textContent = `[${f.label || key}]`;
+        el.textContent = f.label || key;
         el.style.fontSize = ((f.size || 11) * scale) + 'px';
         el.style.fontWeight = f.bold ? 'bold' : 'normal';
         el.style.left = ((f.x || 0) * scale) + 'px';
