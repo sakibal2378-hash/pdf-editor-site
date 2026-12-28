@@ -61,8 +61,9 @@
     .toolbar-group { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; font-size: 13px; font-weight: 600; }
     .canvas-box { position: relative; box-shadow: 0 4px 18px rgba(0,0,0,0.12); background: #fff; display: inline-block; }
     canvas { display: block; }
-    .overlay-group { position: absolute; pointer-events: none; background: transparent; }
-    .overlay-line { white-space: pre; line-height: 1.2; color: #000; font-family: Helvetica, Arial, sans-serif; background: transparent; }
+    .orig-mask { position: absolute; background: #ffffff; pointer-events: none; z-index: 2; }
+    .overlay-group { position: absolute; pointer-events: none; background: transparent; z-index: 4; }
+    .overlay-line { white-space: pre; line-height: 1.0; color: #000; font-family: Helvetica, Arial, sans-serif; background: transparent; }
     .err-box { color: #b91c1c; background: #fef2f2; border: 1px solid #fecaca; padding: 12px; border-radius: 8px; font-size: 13px; display: none; margin-bottom: 12px; width: 100%; }
 
     @media (max-width: 900px) {
@@ -477,13 +478,37 @@
       }
     }
 
+    function getMaskRect(cfg) {
+      const padX = 2;
+      const padBottom = 3;
+      const padTop = 2;
+      const x = (cfg.origX ?? cfg.x ?? 0) - padX;
+      const y = (cfg.origY ?? cfg.y ?? 0) - padBottom;
+      const w = cfg.origW + padX * 2;
+      const h = (cfg.origH || cfg.size || 11) + padBottom + padTop;
+      return { x, y, w, h };
+    }
+
     function updatePreview() {
       const box = document.getElementById('canvasBox');
-      box.querySelectorAll('.overlay-group').forEach(el => el.remove());
+      box.querySelectorAll('.overlay-group, .orig-mask').forEach(el => el.remove());
 
       Object.keys(FIELDS).forEach(id => {
         const cfg = FIELDS[id];
         if ((cfg.page || 1) !== currentPage) return;
+
+        // Always hide original text when "Hide original text" is enabled
+        if (cfg.whiteBg && cfg.origW > 0) {
+          const m = getMaskRect(cfg);
+          const mask = document.createElement('div');
+          mask.className = 'orig-mask';
+          mask.style.left = (m.x * scale) + 'px';
+          mask.style.top = ((pdfHeight - m.y - m.h) * scale) + 'px';
+          mask.style.width = (m.w * scale) + 'px';
+          mask.style.height = (m.h * scale) + 'px';
+          box.appendChild(mask);
+        }
+
         const val = getFieldValue(id);
         if (!val) return;
 
@@ -501,7 +526,7 @@
           lineEl.style.fontSize = (size * scale) + 'px';
           lineEl.style.fontWeight = cfg.bold ? 'bold' : 'normal';
           lineEl.style.height = (lh * scale) + 'px';
-          if (cfg.whiteBg) {
+          if (cfg.whiteBg && !(cfg.origW > 0)) {
             lineEl.style.background = '#ffffff';
             lineEl.style.padding = '0 3px';
           }
@@ -523,10 +548,23 @@
 
       Object.keys(FIELDS).forEach(id => {
         const cfg = FIELDS[id];
-        const val = getFieldValue(id);
-        if (!val) return;
         const page = pages[(cfg.page || 1) - 1];
         if (!page) return;
+
+        // Draw full original text white mask even if new value is empty/shorter
+        if (cfg.whiteBg && cfg.origW > 0) {
+          const m = getMaskRect(cfg);
+          page.drawRectangle({
+            x: m.x,
+            y: m.y,
+            width: m.w,
+            height: m.h,
+            color: PDFLib.rgb(1, 1, 1)
+          });
+        }
+
+        const val = getFieldValue(id);
+        if (!val) return;
 
         const font = cfg.bold ? fontBold : fontRegular;
         const size = cfg.size || 11;
@@ -534,7 +572,7 @@
         val.split('\n').forEach((line, idx) => {
           if (!line) return;
           const yPos = (cfg.y || 0) - idx * lh;
-          if (cfg.whiteBg) {
+          if (cfg.whiteBg && !(cfg.origW > 0)) {
             const w = font.widthOfTextAtSize(line, size) + 4;
             page.drawRectangle({
               x: (cfg.x || 0) - 2,
@@ -581,6 +619,19 @@
       Object.keys(FIELDS).forEach(id => {
         const cfg = FIELDS[id];
         if ((cfg.page || 1) !== currentPage) return;
+
+        // Draw full original text white mask even if new value is empty/shorter
+        if (cfg.whiteBg && cfg.origW > 0) {
+          const m = getMaskRect(cfg);
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(
+            m.x * exportScale,
+            (baseVp.height - m.y - m.h) * exportScale,
+            m.w * exportScale,
+            m.h * exportScale
+          );
+        }
+
         const val = getFieldValue(id);
         if (!val) return;
 
@@ -593,7 +644,7 @@
           if (!line) return;
           const x = (cfg.x || 0) * exportScale;
           const y = (baseVp.height - ((cfg.y || 0) - idx * lh)) * exportScale;
-          if (cfg.whiteBg) {
+          if (cfg.whiteBg && !(cfg.origW > 0)) {
             const w = ctx.measureText(line).width + 4 * exportScale;
             ctx.fillStyle = '#ffffff';
             ctx.fillRect(x - 2 * exportScale, y - size * exportScale, w, (size + 3) * exportScale);
