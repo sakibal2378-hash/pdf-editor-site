@@ -64,6 +64,7 @@
     .field-card-row { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 6px; }
     .field-card-row3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px; margin-bottom: 6px; }
     .field-mini-label { display: block; font-size: 11px; font-weight: 600; color: #64748b; margin-bottom: 2px; }
+    .custom-rand-box { background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 6px; padding: 8px; margin-bottom: 6px; }
     .toggle-row { display: flex; gap: 14px; flex-wrap: wrap; align-items: center; margin-top: 4px; }
     .bold-toggle { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; color: #334155; cursor: pointer; }
     .bold-toggle input[type="checkbox"] { width: auto; cursor: pointer; }
@@ -524,10 +525,14 @@
       setMsg('Auto-Randomize tagged for this country! Click "Save All Settings" to apply.', false);
     }
 
-    function getTypeBadge(type) {
+    function getTypeBadge(type, f) {
       if (type === 'rand_license') return '<span class="badge">Last 7 digits random</span>';
       if (type === 'rand_tax') return '<span class="badge">Last 5 digits random</span>';
       if (type === 'rand_tax15') return '<span class="badge">15 digits (last 7 random)</span>';
+      if (type === 'rand_custom') {
+        const n = Math.max(1, parseInt((f && f.randCount), 10) || 4);
+        return `<span class="badge">Last ${n} digits random</span>`;
+      }
       if (type === 'rand_name') return '<span class="badge">Random</span>';
       if (type === 'rand_date_year') return '<span class="badge">Random Year</span>';
       if (type === 'rand_date_md') return '<span class="badge">Random Month/Date</span>';
@@ -725,14 +730,18 @@
       if (!fields[key]) return;
       fields[key][prop] = value;
       if (prop === 'type' && value !== 'mirror') delete fields[key].source;
+      if (prop === 'type' && value === 'rand_custom') {
+        if (fields[key].randBase === undefined) fields[key].randBase = '';
+        if (!fields[key].randCount) fields[key].randCount = 4;
+      }
       syncActiveTemplateFields();
       renderOverlays();
 
-      if (prop === 'label') {
+      if (prop === 'label' || prop === 'randCount') {
         const title = document.querySelector(`.field-card[data-key="${key}"] .field-card-top strong`);
         if (title) {
           const fType = fields[key].source ? 'mirror' : (fields[key].type || 'text');
-          title.innerHTML = `${escapeHtml(value || key)}${getTypeBadge(fType)}`;
+          title.innerHTML = `${escapeHtml(fields[key].label || key)}${getTypeBadge(fType, fields[key])}`;
         }
       } else if (prop === 'type') {
         renderFieldList();
@@ -758,7 +767,7 @@
         return `
           <div class="field-card ${selectedFieldKey === key ? 'selected' : ''}" data-key="${key}" onclick="if (!event.target.closest('input, select, button, label')) selectField('${key}')">
             <div class="field-card-top">
-              <strong style="font-size:13px;color:#005b96;">${escapeHtml(f.label || key)}${getTypeBadge(fType)}</strong>
+              <strong style="font-size:13px;color:#005b96;">${escapeHtml(f.label || key)}${getTypeBadge(fType, f)}</strong>
               <button class="btn-red btn-sm" onclick="event.stopPropagation(); deleteField('${key}')">Delete</button>
             </div>
             <div class="field-card-row">
@@ -771,6 +780,7 @@
                 <select onchange="updateFieldProp('${key}', 'type', this.value)">
                   <option value="text" ${fType === 'text' ? 'selected' : ''}>Text</option>
                   <option value="textarea" ${fType === 'textarea' ? 'selected' : ''}>Multi-line</option>
+                  <option value="rand_custom" ${fType === 'rand_custom' ? 'selected' : ''}>Custom Digits (last N random)</option>
                   <option value="rand_license" ${fType === 'rand_license' ? 'selected' : ''}>Random License (7 digits)</option>
                   <option value="rand_tax" ${fType === 'rand_tax' ? 'selected' : ''}>Random Tax (5 digits)</option>
                   <option value="rand_tax15" ${fType === 'rand_tax15' ? 'selected' : ''}>Random Tax ID (15 digits, last 7)</option>
@@ -781,6 +791,20 @@
                 </select>
               </div>
             </div>
+            ${fType === 'rand_custom' ? `
+              <div class="custom-rand-box">
+                <div class="field-card-row" style="margin-bottom:0;">
+                  <div>
+                    <span class="field-mini-label">Base Digits (full number)</span>
+                    <input type="text" placeholder="e.g. 100452830000" value="${escapeAttr(f.randBase || '')}" oninput="updateFieldProp('${key}', 'randBase', this.value)" />
+                  </div>
+                  <div>
+                    <span class="field-mini-label">Last Digits Random</span>
+                    <input type="number" min="1" max="20" value="${parseInt(f.randCount, 10) || 4}" oninput="updateFieldProp('${key}', 'randCount', Math.max(1, parseInt(this.value, 10) || 1))" />
+                  </div>
+                </div>
+              </div>
+            ` : ''}
             ${fType === 'mirror' ? `
               <div style="margin-bottom:6px;">
                 <span class="field-mini-label">Copy Value From</span>
@@ -888,7 +912,6 @@
         const f = fields[key];
         if ((f.page || 1) !== currentPage) return;
 
-        // Exact white mask matching drawn rectangle using PDF.js viewport mapping
         if (f.whiteBg && f.origW > 0 && currentBaseVp) {
           const origX = f.origX ?? f.x ?? 0;
           const origY = f.origY ?? f.y ?? 0;
@@ -967,7 +990,7 @@
       });
       const data = await res.json();
       if (!res.ok) return setMsg(data.error || 'Save failed', true);
-      setMsg('Saved! All countries, fields, masks & Bold settings are updated for all users.', false);
+      setMsg('Saved! All countries, fields, masks & custom random digits are updated.', false);
     }
 
     function escapeHtml(s) {
