@@ -71,6 +71,14 @@
     .canvas-box { position: relative; background: #fff; box-shadow: 0 4px 16px rgba(0,0,0,0.12); display: inline-block; }
     canvas { display: block; }
 
+    /* White Mask to hide original PDF text */
+    .orig-mask {
+      position: absolute;
+      background: #ffffff;
+      pointer-events: none;
+      z-index: 4;
+    }
+
     /* Click-to-Select PDF Text Hotspots */
     .text-hotspot {
       position: absolute;
@@ -256,7 +264,7 @@
               <canvas id="pdfCanvas"></canvas>
             </div>
             <small style="color:#64748b;margin-top:8px;">
-              <strong>Click any text line on the PDF</strong> to auto-create a field with its exact X/Y position & font size. Drag blue boxes to fine-tune, then click <strong>Save All Settings</strong>.
+              <strong>Click any text line on the PDF</strong> to capture its exact X/Y & font size. Check <strong>Hide original text</strong> to mask the old text cleanly in preview, PDF & PNG.
             </small>
           </div>
         </div>
@@ -597,11 +605,11 @@
         renderCountries();
         renderFieldList();
         const box = document.getElementById('canvasBox');
-        box.querySelectorAll('.drag-field, .text-hotspot').forEach(el => el.remove());
+        box.querySelectorAll('.drag-field, .text-hotspot, .orig-mask').forEach(el => el.remove());
       }
     }
 
-    function createFieldFromSelection(defaultLabel, x, y, size, whiteBg = false) {
+    function createFieldFromSelection(defaultLabel, x, y, size, whiteBg = false, origW = 0, origH = 0) {
       if (!templates[currentTemplateIdx]) return setMsg('Add or select a country first.', true);
       const label = prompt(`Field label for "${defaultLabel}":`, defaultLabel);
       if (!label || !label.trim()) return;
@@ -621,6 +629,14 @@
         bold: false,
         whiteBg: Boolean(whiteBg)
       };
+
+      if (origW > 0) {
+        fields[key].origX = x;
+        fields[key].origY = y;
+        fields[key].origW = origW;
+        fields[key].origH = origH || size;
+      }
+
       selectedFieldKey = key;
       syncActiveTemplateFields();
       renderCountries();
@@ -630,7 +646,7 @@
     }
 
     function addNewField() {
-      createFieldFromSelection('New Field', 200, 500, 11, false);
+      createFieldFromSelection('New Field', 200, 500, 11, false, 0, 0);
     }
 
     function deleteField(key) {
@@ -733,7 +749,7 @@
               </label>
               <label class="bold-toggle">
                 <input type="checkbox" ${f.whiteBg ? 'checked' : ''} onchange="updateFieldProp('${key}', 'whiteBg', this.checked)" />
-                Cover old text
+                Hide original text
               </label>
             </div>
           </div>
@@ -781,7 +797,6 @@
       canvas.height = viewport.height;
       await page.render({ canvasContext: ctx, viewport }).promise;
 
-      // Extract exact PDF text positions & font sizes for Click-to-Select
       try {
         const textContent = await page.getTextContent();
         pageTextItems = (textContent.items || []).filter(it => it.str && it.str.trim());
@@ -801,9 +816,9 @@
       if (!selectMode || !pageTextItems.length) return;
 
       pageTextItems.forEach(item => {
-        const tr = item.transform; // [a, b, c, d, tx, ty]
+        const tr = item.transform;
         const x = tr[4];
-        const y = tr[5]; // exact PDF baseline Y
+        const y = tr[5];
         const fontSize = Math.max(6, Math.hypot(tr[0], tr[1]) || item.height || 10);
         const w = Math.max(item.width || 12, fontSize);
 
@@ -817,7 +832,7 @@
 
         spot.onclick = (ev) => {
           ev.stopPropagation();
-          createFieldFromSelection(item.str.trim().slice(0, 32), x, y, fontSize, true);
+          createFieldFromSelection(item.str.trim().slice(0, 32), x, y, fontSize, false, w, fontSize);
         };
 
         box.appendChild(spot);
@@ -842,11 +857,26 @@
 
     function renderOverlays() {
       const box = document.getElementById('canvasBox');
-      box.querySelectorAll('.drag-field').forEach(el => el.remove());
+      box.querySelectorAll('.drag-field, .orig-mask').forEach(el => el.remove());
 
       Object.keys(fields).forEach(key => {
         const f = fields[key];
         if ((f.page || 1) !== currentPage) return;
+
+        // Live white mask to hide original PDF text immediately when "Hide original text" is checked
+        if (f.whiteBg && f.origW > 0) {
+          const padX = 2;
+          const padBottom = 3;
+          const padTop = 2;
+          const maskH = (f.origH || f.size || 11) + padBottom + padTop;
+          const mask = document.createElement('div');
+          mask.className = 'orig-mask';
+          mask.style.left = (((f.origX ?? f.x ?? 0) - padX) * scale) + 'px';
+          mask.style.top = ((pdfHeight - (f.origY ?? f.y ?? 0) - (f.origH || f.size || 11) - padTop) * scale) + 'px';
+          mask.style.width = ((f.origW + padX * 2) * scale) + 'px';
+          mask.style.height = (maskH * scale) + 'px';
+          box.appendChild(mask);
+        }
 
         const el = document.createElement('div');
         el.className = 'drag-field' + (selectedFieldKey === key ? ' active' : '');
@@ -909,7 +939,7 @@
       });
       const data = await res.json();
       if (!res.ok) return setMsg(data.error || 'Save failed', true);
-      setMsg('Saved! All countries, fields, positions & Bold settings are updated for all users.', false);
+      setMsg('Saved! All countries, fields, masks & Bold settings are updated for all users.', false);
     }
 
     function escapeHtml(s) {
